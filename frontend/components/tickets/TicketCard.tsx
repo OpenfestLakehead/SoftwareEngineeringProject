@@ -2,8 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import type { EventResponse } from "@/lib/api/events";
 import type { TicketResponse } from "@/lib/api/tickets";
-import { buildGoogleMapsUrl } from "@/lib/helpers/events";
+import {
+  buildGoogleMapsUrl,
+  formatAgeRestriction,
+  formatEventPrice,
+} from "@/lib/helpers/events";
 import EventCoverArt from "@/components/ui/EventCoverArt";
 import { TicketStatusBadge } from "@/components/ui/StatusBadge";
 import {
@@ -18,13 +23,15 @@ import {
 
 interface TicketCardProps {
   ticket: TicketResponse;
-  onSelectTicket: (ticket: TicketResponse) => void;
+  event?: EventResponse;
+  onViewPass: () => void;
   onCancelTicket: (ticketCode: string) => Promise<void>;
 }
 
 export default function TicketCard({
   ticket,
-  onSelectTicket,
+  event,
+  onViewPass,
   onCancelTicket,
 }: TicketCardProps) {
   const [confirmingCancel, setConfirmingCancel] = useState(false);
@@ -47,6 +54,7 @@ export default function TicketCard({
 
   const isCancelled = ticket.status === "CANCELLED";
   const canCancel = ticket.status === "ACTIVE";
+  const venueLocation = ticket.eventLocation || event?.location || "";
 
   const handleConfirmCancel = async () => {
     setIsCancelling(true);
@@ -65,15 +73,15 @@ export default function TicketCard({
       }`}
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-        {/* Left Stub: Cover Art + Issued Date */}
+        {/* Left Stub: Cover Art + Date */}
         <div className="lg:col-span-4 p-6 bg-[#F9F2ED] flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#EAE5DE]">
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <span className="px-3 py-1 rounded-full bg-[#FFDBCA] text-[#783200] font-mono text-[10px] font-bold tracking-widest uppercase">
-                EVENT #{ticket.eventId}
+                {event ? formatAgeRestriction(event.ageRestriction) : "ENTRY PASS"}
               </span>
               <span className="font-mono text-[11px] text-[#747687]">
-                {ticket.eventStatus}
+                EVENT #{ticket.eventId}
               </span>
             </div>
 
@@ -85,11 +93,12 @@ export default function TicketCard({
               <EventCoverArt
                 eventId={ticket.eventId}
                 title={ticket.eventTitle}
+                city={event?.city}
                 className="w-full h-full"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
               <div className="absolute bottom-3 left-3 text-white font-mono text-[11px] font-semibold truncate max-w-[90%]">
-                {ticket.eventLocation || "Outdoor Venue"}
+                {event?.city || venueLocation || "Outdoor Gathering"}
               </div>
             </div>
           </div>
@@ -109,26 +118,16 @@ export default function TicketCard({
               </div>
             </div>
 
-            <div className="text-right">
-              <span className="font-mono text-[10px] uppercase tracking-widest text-[#747687] block">
-                PASS STATUS
-              </span>
-              <span
-                className={`font-mono text-xs font-bold ${
-                  ticket.status === "CHECKED_IN"
-                    ? "text-[#1D4ED8]"
-                    : ticket.status === "CANCELLED"
-                      ? "text-[#B91C1C]"
-                      : "text-[#047857]"
-                }`}
-              >
-                {ticket.status === "CHECKED_IN"
-                  ? "SCANNED"
-                  : ticket.status === "CANCELLED"
-                    ? "VOID"
-                    : "VALID"}
-              </span>
-            </div>
+            {event && (
+              <div className="text-right">
+                <span className="font-mono text-[10px] uppercase tracking-widest text-[#747687] block">
+                  CAPACITY
+                </span>
+                <span className="font-mono text-sm font-semibold text-[#1D1B18]">
+                  {event.capacity.toLocaleString()} spots
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -150,6 +149,13 @@ export default function TicketCard({
                 status={ticket.status}
                 eventStatus={ticket.eventStatus}
               />
+              <span className="font-mono text-[11px] text-[#747687]">
+                {ticket.status === "CHECKED_IN" && formattedCheckedInDate
+                  ? `ADMITTED ${formattedCheckedInDate.toUpperCase()}`
+                  : ticket.status === "CANCELLED"
+                    ? "PASS REVOKED"
+                    : "CONFIRMED RESERVATION"}
+              </span>
             </div>
 
             <Link href={`/events/${ticket.eventId}`} className="block group">
@@ -162,43 +168,40 @@ export default function TicketCard({
               </h2>
             </Link>
 
-            {ticket.eventDescription && (
+            {(ticket.eventDescription || event?.description) && (
               <p className="text-sm text-[#444655] line-clamp-2">
-                {ticket.eventDescription}
+                {ticket.eventDescription || event?.description}
               </p>
             )}
           </div>
 
           <div className="space-y-3 pt-4 border-t border-[#EAE5DE]">
-            {ticket.eventLocation?.trim() ? (
+            {venueLocation ? (
               <a
-                href={buildGoogleMapsUrl(ticket.eventLocation)}
+                href={buildGoogleMapsUrl(venueLocation)}
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Open in Google Maps"
                 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0038C4] hover:underline group"
               >
                 <MapPinIcon className="w-4 h-4 shrink-0" />
-                <span>{ticket.eventLocation}</span>
+                <span>{venueLocation}</span>
                 <ArrowUpRightIcon className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </a>
-            ) : null}
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[#747687]">
+                <CalendarIcon className="w-3.5 h-3.5" />
+                <span>Issued on {issuedDate.toLocaleDateString()}</span>
+              </span>
+            )}
 
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-mono text-[#444655]">
-              {ticket.attendeeEmail && (
+            {ticket.attendeeEmail && (
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-mono text-[#444655]">
                 <span className="inline-flex items-center gap-1.5 break-all">
                   <UsersIcon className="w-3.5 h-3.5 text-[#747687] shrink-0" />
                   <span>{ticket.attendeeEmail}</span>
                 </span>
-              )}
-
-              {formattedCheckedInDate && (
-                <span className="inline-flex items-center gap-1.5 text-[#1D4ED8] font-semibold">
-                  <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
-                  <span>Redeemed {formattedCheckedInDate}</span>
-                </span>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -207,9 +210,16 @@ export default function TicketCard({
           <div className="space-y-2">
             <div>
               <span className="font-mono text-[10px] uppercase tracking-wider text-[#747687] block">
-                TICKET ID
+                ADMISSION VALUE
               </span>
-              <span className="font-mono text-sm font-bold text-[#1D1B18] break-all">
+              <span className="font-mono text-xl font-bold text-[#1D1B18]">
+                {event ? formatEventPrice(event.price) : "Free RSVP"}
+              </span>
+            </div>
+
+            <div className="font-mono text-xs text-[#747687] pt-1">
+              REF:{" "}
+              <span className="text-[#1D1B18] font-bold">
                 {ticket.ticketCode}
               </span>
             </div>
@@ -218,7 +228,7 @@ export default function TicketCard({
           <div className="space-y-2.5">
             <button
               type="button"
-              onClick={() => onSelectTicket(ticket)}
+              onClick={onViewPass}
               className="w-full py-3 px-4 rounded-full bg-[#1D1B18] hover:bg-[#0038C4] text-white text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm"
             >
               <QrCodeIcon className="w-4 h-4" />
@@ -234,7 +244,7 @@ export default function TicketCard({
                 type="button"
                 disabled={isCancelling || confirmingCancel}
                 onClick={() => setConfirmingCancel(true)}
-                className="w-full py-2 px-4 rounded-full border border-[#FECACA] bg-white text-[#B91C1C] hover:bg-[#FEF2F2] text-xs font-semibold transition-colors disabled:opacity-50"
+                className="w-full py-1.5 text-center text-xs font-semibold text-[#747687] hover:text-[#B91C1C] transition-colors disabled:opacity-50"
               >
                 Cancel Ticket
               </button>
