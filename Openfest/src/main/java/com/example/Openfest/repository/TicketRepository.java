@@ -19,12 +19,19 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     Optional<Ticket> findByTicketCode(String ticketCode);
 
     @EntityGraph(attributePaths = {"event", "attendee"})
-    Optional<Ticket> findByEventIdAndAttendeeId(Long eventId, Long attendeeId);
+    List<Ticket> findByEventIdAndAttendeeId(Long eventId, Long attendeeId);
+
+    @EntityGraph(attributePaths = {"event", "attendee"})
+    List<Ticket> findByOrderIdOrderByIdAsc(Long orderId);
 
     @EntityGraph(attributePaths = {"event", "attendee"})
     List<Ticket> findByEventId(Long eventId);
 
     long countByEventIdAndStatusNot(Long eventId, TicketStatus excludedStatus);
+
+    long countByEventIdAndAttendeeIdAndStatusNot(Long eventId, Long attendeeId, TicketStatus excludedStatus);
+
+    boolean existsByOrderId(Long orderId);
 
     boolean existsByTicketCode(String ticketCode);
 }

@@ -19,7 +19,7 @@ export interface CreateEventPayload {
   city: string;
   capacity: number;
   ageRestriction: AgeRestriction;
-  price: number;
+  priceCents: number;
   status: EventStatus;
 }
 
@@ -29,7 +29,7 @@ export interface UpdateEventPayload {
   location: string;
   capacity: number;
   ageRestriction: AgeRestriction;
-  price: number;
+  priceCents: number;
   status?: EventStatus;
 }
 
@@ -43,8 +43,10 @@ export interface EventResponse {
   city: string;
   location: string;
   capacity: number;
+  availableSpots?: number | null;
   ageRestriction: AgeRestriction;
-  price: number;
+  priceCents: number;
+  organizerStripeReady?: boolean;
   status: EventStatus;
   createdAt: string;
 }
@@ -116,13 +118,40 @@ export function buildPublishedEventsQueryString(
   return params.toString();
 }
 
+export function buildPublishedEventsApiQueryString(
+  query: PublishedEventsQuery = {},
+): string {
+  const params = new URLSearchParams();
+
+  if (query.q?.trim()) {
+    params.set("q", query.q.trim());
+  }
+  if (query.city?.trim()) {
+    params.set("city", query.city.trim());
+  }
+  if (query.freeOnly) {
+    params.set("freeOnly", "true");
+  }
+  if (query.maxPrice !== undefined && String(query.maxPrice).trim() !== "") {
+    const parsedDollars = Number.parseFloat(String(query.maxPrice).trim());
+    if (Number.isFinite(parsedDollars) && parsedDollars >= 0) {
+      params.set("maxPriceCents", String(Math.round(parsedDollars * 100)));
+    }
+  }
+  if (query.ageRestriction) {
+    params.set("ageRestriction", query.ageRestriction);
+  }
+
+  return params.toString();
+}
+
 /**
  * Fetch public PUBLISHED events from GET /api/events.
  */
 export async function getPublishedEvents(
   query: PublishedEventsQuery = {},
 ): Promise<EventResponse[]> {
-  const qs = buildPublishedEventsQueryString(query);
+  const qs = buildPublishedEventsApiQueryString(query);
   const url = `${getBackendUrl()}/api/events${qs ? `?${qs}` : ""}`;
 
   const response = await fetch(url, {

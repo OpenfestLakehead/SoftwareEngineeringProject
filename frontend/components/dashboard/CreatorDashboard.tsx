@@ -10,16 +10,19 @@ import {
   updateEventStatusAction,
   type EventResponse,
   type EventStatus,
-  type UpdateEventPayload,
 } from "@/lib/api/events";
 import {
   buildGoogleMapsUrl,
+  centsToDollars,
+  dollarsToCents,
   formatAgeRestriction,
   formatEventPrice,
 } from "@/lib/helpers/events";
 import { EventStatusBadge } from "@/components/ui/StatusBadge";
 import EventAttendees from "@/components/dashboard/EventAttendees";
-import EditEventModal from "@/components/dashboard/EditEventModal";
+import EditEventModal, {
+  type EditEventFormState,
+} from "@/components/dashboard/EditEventModal";
 import {
   AlertCircleIcon,
   ArrowUpRightIcon,
@@ -48,13 +51,13 @@ export default function CreatorDashboard() {
   const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
 
   const [editingEvent, setEditingEvent] = useState<EventResponse | null>(null);
-  const [editFormData, setEditFormData] = useState<UpdateEventPayload>({
+  const [editFormData, setEditFormData] = useState<EditEventFormState>({
     title: "",
     description: "",
     location: "",
     capacity: 100,
     ageRestriction: "ALL_AGES",
-    price: 0,
+    priceDollars: "0.00",
     status: "DRAFT",
   });
   const [editErrors, setEditErrors] = useState<Record<string, string>>({});
@@ -154,7 +157,7 @@ export default function CreatorDashboard() {
       location: event.location,
       capacity: event.capacity,
       ageRestriction: event.ageRestriction,
-      price: event.price,
+      priceDollars: centsToDollars(event.priceCents),
       status: event.status,
     });
     setEditErrors({});
@@ -173,8 +176,17 @@ export default function CreatorDashboard() {
     if (!editFormData.capacity || editFormData.capacity < 1) {
       errors.capacity = "Capacity must be at least 1 attendee.";
     }
-    if (editFormData.price === undefined || editFormData.price < 0) {
+    const parsedDollars = Number.parseFloat(editFormData.priceDollars);
+    const parsedCents = dollarsToCents(editFormData.priceDollars);
+    if (
+      editFormData.priceDollars.trim() === "" ||
+      Number.isNaN(parsedDollars) ||
+      parsedDollars < 0
+    ) {
       errors.price = "Price must be 0.00 or higher.";
+    } else if (parsedCents > 0 && parsedCents < 50) {
+      errors.price =
+        "Paid ticket price must be at least $0.50 CAD (or $0.00 for free events).";
     }
     setEditErrors(errors);
     return Object.keys(errors).length === 0;
@@ -185,14 +197,15 @@ export default function CreatorDashboard() {
     setIsUpdating(true);
     try {
       const updated = await updateEventAction(editingEvent.id, {
-        ...editFormData,
         title: editFormData.title.trim(),
         description: editFormData.description
           ? editFormData.description.trim()
           : null,
         location: editFormData.location.trim(),
         capacity: Number(editFormData.capacity),
-        price: Number(editFormData.price),
+        ageRestriction: editFormData.ageRestriction,
+        priceCents: dollarsToCents(editFormData.priceDollars),
+        status: editFormData.status,
       });
       setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
       setEditingEvent(null);
@@ -450,7 +463,7 @@ export default function CreatorDashboard() {
                       {formatAgeRestriction(evt.ageRestriction)}
                     </span>
                     <span className="px-2.5 py-1 rounded-full bg-[#F3EDE7] font-mono text-[11px] font-semibold text-[#1D1B18]">
-                      {formatEventPrice(evt.price)}
+                      {formatEventPrice(evt.priceCents)}
                     </span>
                   </div>
 

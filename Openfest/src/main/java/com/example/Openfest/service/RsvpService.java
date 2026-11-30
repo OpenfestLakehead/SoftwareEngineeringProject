@@ -2,12 +2,14 @@ package com.example.Openfest.service;
 
 import com.example.Openfest.entity.Event;
 import com.example.Openfest.entity.EventStatus;
+import com.example.Openfest.entity.OrderStatus;
 import com.example.Openfest.entity.Rsvp;
 import com.example.Openfest.entity.Ticket;
 import com.example.Openfest.entity.TicketStatus;
 import com.example.Openfest.entity.User;
 import com.example.Openfest.repository.EventRepository;
 import com.example.Openfest.repository.RsvpRepository;
+import com.example.Openfest.repository.TicketOrderRepository;
 import com.example.Openfest.repository.TicketRepository;
 import com.example.Openfest.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,7 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +43,7 @@ public class RsvpService {
     private final UserRepository userRepository;
     private TicketService ticketService;
     private TicketRepository ticketRepository;
+    private TicketOrderRepository ticketOrderRepository;
 
     public RsvpService(
             RsvpRepository rsvpRepository,
@@ -59,6 +62,11 @@ public class RsvpService {
     @Autowired(required = false)
     public void setTicketRepository(TicketRepository ticketRepository) {
         this.ticketRepository = ticketRepository;
+    }
+
+    @Autowired(required = false)
+    public void setTicketOrderRepository(TicketOrderRepository ticketOrderRepository) {
+        this.ticketOrderRepository = ticketOrderRepository;
     }
 
     private User requireUser(String email) {
@@ -89,8 +97,7 @@ public class RsvpService {
                     "This event is not open for RSVP");
         }
 
-        if (event.getPrice() == null
-                || event.getPrice().compareTo(BigDecimal.ZERO) != 0) {
+        if (!event.isFree()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "RSVP is only available for free events");
@@ -103,7 +110,14 @@ public class RsvpService {
                     "You have already RSVP'd to this event");
         }
 
-        long reserved = rsvpRepository.countByEventId(eventId);
+        long rsvpCount = rsvpRepository.countByEventId(eventId);
+        long activeTickets = ticketRepository != null
+                ? ticketRepository.countByEventIdAndStatusNot(eventId, TicketStatus.CANCELLED)
+                : 0L;
+        long activeHolds = ticketOrderRepository != null
+                ? ticketOrderRepository.sumActiveHeldQuantity(eventId, OrderStatus.PENDING, Instant.now())
+                : 0L;
+        long reserved = Math.max(rsvpCount, activeTickets) + activeHolds;
 
         if (event.getCapacity() == null
                 || reserved >= event.getCapacity()) {

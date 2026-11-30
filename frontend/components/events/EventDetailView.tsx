@@ -1,22 +1,19 @@
-"use client";
-
-import { useState } from "react";
 import Link from "next/link";
 import type { EventResponse } from "@/lib/api/events";
 import {
   buildGoogleMapsUrl,
+  centsToDollars,
   formatAgeRestriction,
 } from "@/lib/helpers/events";
 import EventCoverArt from "@/components/ui/EventCoverArt";
 import { EventStatusBadge } from "@/components/ui/StatusBadge";
-import RsvpButton from "@/components/events/RsvpButton";
+import TicketPurchaseBox from "@/components/events/TicketPurchaseBox";
+import ShareEventButton from "@/components/events/ShareEventButton";
 import {
   ArrowLeftIcon,
   ArrowUpRightIcon,
   CalendarIcon,
-  CheckCircleIcon,
   MapPinIcon,
-  ShareIcon,
   ShieldCheckIcon,
   UsersIcon,
 } from "@/components/ui/Icons";
@@ -26,24 +23,12 @@ interface EventDetailViewProps {
 }
 
 export default function EventDetailView({ event }: EventDetailViewProps) {
-  const [copied, setCopied] = useState(false);
-
-  const isFree = Number(event.price) === 0;
-  const canRsvp = event.status === "PUBLISHED" && isFree;
+  const isFree = Number(event.priceCents) === 0;
+  const availableSpots = event.availableSpots ?? event.capacity;
 
   const organizerInitial = event.creatorEmail
     ? event.creatorEmail.charAt(0).toUpperCase()
     : "O";
-
-  async function handleShare() {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  }
 
   return (
     <main className="w-full bg-[#FAF8F5] pb-20">
@@ -234,7 +219,7 @@ export default function EventDetailView({ event }: EventDetailViewProps) {
               <div className="flex items-baseline justify-between">
                 <div>
                   <span className="font-mono text-3xl sm:text-4xl font-extrabold text-[#1D1B18] tracking-tight">
-                    {isFree ? "Free RSVP" : `$${Number(event.price).toFixed(2)}`}
+                    {isFree ? "Free RSVP" : `$${centsToDollars(event.priceCents)}`}
                   </span>
                   {!isFree && (
                     <span className="font-mono text-xs uppercase text-[#444655] ml-1.5 font-bold">
@@ -251,51 +236,29 @@ export default function EventDetailView({ event }: EventDetailViewProps) {
               <div className="bg-[#F9F2ED] border border-[#EAE5DE] rounded-2xl p-4 space-y-2">
                 <div className="flex items-center justify-between font-mono text-xs">
                   <span className="font-semibold text-[#1D1B18] flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-[#10B981]" />
-                    <span>Event Capacity</span>
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        availableSpots > 0 ? "bg-[#10B981]" : "bg-[#EF4444]"
+                      }`}
+                    />
+                    <span>Availability</span>
                   </span>
                   <span className="font-bold text-[#1D1B18]">
+                    {availableSpots.toLocaleString()} /{" "}
                     {event.capacity.toLocaleString()} spots
                   </span>
                 </div>
-                
               </div>
 
-              {/* Action */}
-              {canRsvp ? (
-                <RsvpButton eventId={event.id} />
-              ) : (
-                <div className="rounded-2xl border border-[#EAE5DE] bg-[#F9F2ED] p-4 text-xs text-[#444655] leading-relaxed">
-                  {event.status !== "PUBLISHED"
-                    ? `Registrations are currently unavailable because this event status is ${event.status}.`
-                    : "Implement Paid ticket checkout Here :)"}
-                </div>
-              )}
+              {/* Leaf Client Checkout / RSVP Control */}
+              <TicketPurchaseBox event={event} />
 
               {/* Auxiliary Actions */}
               <div className="flex items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={handleShare}
-                  className="flex-1 py-2.5 px-4 rounded-full bg-[#F3EDE7] hover:bg-[#EAE5DE] text-[#1D1B18] font-mono text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5"
-                >
-                  {copied ? (
-                    <>
-                      <CheckCircleIcon className="w-3.5 h-3.5 text-[#00704C]" />
-                      <span>Link Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <ShareIcon className="w-3.5 h-3.5" />
-                      <span>Share Event</span>
-                    </>
-                  )}
-                </button>
+                <ShareEventButton />
               </div>
 
-              <div className="pt-4 border-t border-[#EAE5DE] space-y-2.5 text-xs font-mono text-[#444655]">
-                {/* Space under Share event, for future use */}
-              </div>
+              <div className="pt-4 border-t border-[#EAE5DE] space-y-2.5 text-xs font-mono text-[#444655]" />
             </aside>
           </div>
         </div>

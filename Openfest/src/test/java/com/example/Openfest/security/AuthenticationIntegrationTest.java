@@ -26,7 +26,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -342,7 +341,7 @@ class AuthenticationIntegrationTest {
             "Thunder Bay, Ontario, Canada",
             250,
             AgeRestriction.ALL_AGES,
-            BigDecimal.ZERO,
+            0L,
             EventStatus.PUBLISHED
         );
 

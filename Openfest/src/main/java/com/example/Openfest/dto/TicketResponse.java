@@ -15,6 +15,7 @@ public class TicketResponse {
     private LocalDateTime issuedAt;
     private LocalDateTime checkedInAt;
     private String attendeeEmail;
+    private Long orderId;
 
     private Long eventId;
     private String eventTitle;
@@ -36,6 +37,9 @@ public class TicketResponse {
 
         if (ticket.getAttendee() != null) {
             response.attendeeEmail = ticket.getAttendee().getEmail();
+        }
+        if (ticket.getOrder() != null) {
+            response.orderId = ticket.getOrder().getId();
         }
 
         Event event = ticket.getEvent();
@@ -73,6 +77,10 @@ public class TicketResponse {
 
     public String getAttendeeEmail() {
         return attendeeEmail;
+    }
+
+    public Long getOrderId() {
+        return orderId;
     }
 
     public Long getEventId() {

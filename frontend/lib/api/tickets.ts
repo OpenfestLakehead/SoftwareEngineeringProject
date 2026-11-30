@@ -14,6 +14,7 @@ export interface TicketResponse {
   issuedAt: string;
   checkedInAt: string | null;
   attendeeEmail: string | null;
+  orderId?: number | null;
   eventId: number;
   eventTitle: string;
   eventDescription: string | null;

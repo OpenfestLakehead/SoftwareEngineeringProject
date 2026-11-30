@@ -4,7 +4,6 @@ import com.example.Openfest.entity.AgeRestriction;
 import com.example.Openfest.entity.Event;
 import com.example.Openfest.entity.EventStatus;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 public class EventResponse {
@@ -18,8 +17,10 @@ public class EventResponse {
     private String city;
     private String location;
     private Integer capacity;
+    private Integer availableSpots;
     private AgeRestriction ageRestriction;
-    private BigDecimal price;
+    private Long priceCents;
+    private boolean organizerStripeReady;
     private EventStatus status;
     private LocalDateTime createdAt;
 
@@ -27,11 +28,16 @@ public class EventResponse {
     }
 
     public static EventResponse fromEntity(Event event) {
+        return fromEntity(event, null);
+    }
+
+    public static EventResponse fromEntity(Event event, Integer availableSpots) {
         EventResponse response = new EventResponse();
         response.id = event.getId();
         if (event.getCreator() != null) {
             response.creatorId = event.getCreator().getId();
             response.creatorEmail = event.getCreator().getEmail();
+            response.organizerStripeReady = event.getCreator().isStripePayoutReady();
         }
         response.title = event.getTitle();
         response.description = event.getDescription();
@@ -39,8 +45,9 @@ public class EventResponse {
         response.city = event.getCity();
         response.location = event.getLocation();
         response.capacity = event.getCapacity();
+        response.availableSpots = availableSpots;
         response.ageRestriction = event.getAgeRestriction();
-        response.price = event.getPrice();
+        response.priceCents = event.getPriceCents();
         response.status = event.getStatus();
         response.createdAt = event.getCreatedAt();
         return response;
@@ -82,12 +89,20 @@ public class EventResponse {
         return capacity;
     }
 
+    public Integer getAvailableSpots() {
+        return availableSpots;
+    }
+
     public AgeRestriction getAgeRestriction() {
         return ageRestriction;
     }
 
-    public BigDecimal getPrice() {
-        return price;
+    public Long getPriceCents() {
+        return priceCents;
+    }
+
+    public boolean isOrganizerStripeReady() {
+        return organizerStripeReady;
     }
 
     public EventStatus getStatus() {

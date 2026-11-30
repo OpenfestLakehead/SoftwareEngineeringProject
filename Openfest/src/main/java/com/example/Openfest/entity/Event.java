@@ -1,7 +1,6 @@
 package com.example.Openfest.entity;
 
 import jakarta.persistence.*;
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
@@ -38,8 +37,8 @@ public class Event {
     @Column(nullable = false, length = 30)
     private AgeRestriction ageRestriction;
 
-    @Column(nullable = false, precision = 10, scale = 2)
-    private BigDecimal price;
+    @Column(name = "price_cents", nullable = false, columnDefinition = "BIGINT DEFAULT 0")
+    private Long priceCents;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
@@ -53,7 +52,7 @@ public class Event {
     }
 
     public Event(User creator, String title, String description, String addressfield1, String city,
-                 Integer capacity, AgeRestriction ageRestriction, BigDecimal price, EventStatus status) {
+                 Integer capacity, AgeRestriction ageRestriction, Long priceCents, EventStatus status) {
         this.creator = creator;
         this.title = title;
         this.description = description;
@@ -62,14 +61,14 @@ public class Event {
         this.location = formatLocation(addressfield1, city);
         this.capacity = capacity;
         this.ageRestriction = ageRestriction;
-        this.price = price;
+        this.priceCents = priceCents != null ? priceCents : 0L;
         this.status = status != null ? status : EventStatus.DRAFT;
         this.createdAt = LocalDateTime.now();
     }
 
     public Event(User creator, String title, String description, String location,
-                 Integer capacity, AgeRestriction ageRestriction, BigDecimal price, EventStatus status) {
-        this(creator, title, description, location, location, capacity, ageRestriction, price, status);
+                 Integer capacity, AgeRestriction ageRestriction, Long priceCents, EventStatus status) {
+        this(creator, title, description, location, location, capacity, ageRestriction, priceCents, status);
         this.location = location;
     }
 
@@ -157,12 +156,16 @@ public class Event {
         this.ageRestriction = ageRestriction;
     }
 
-    public BigDecimal getPrice() {
-        return price;
+    public Long getPriceCents() {
+        return priceCents;
     }
 
-    public void setPrice(BigDecimal price) {
-        this.price = price;
+    public void setPriceCents(Long priceCents) {
+        this.priceCents = priceCents != null ? priceCents : 0L;
+    }
+
+    public boolean isFree() {
+        return priceCents == null || priceCents == 0L;
     }
 
     public EventStatus getStatus() {

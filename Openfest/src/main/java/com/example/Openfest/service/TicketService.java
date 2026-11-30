@@ -5,6 +5,7 @@ import com.example.Openfest.entity.Event;
 import com.example.Openfest.entity.EventStatus;
 import com.example.Openfest.entity.Rsvp;
 import com.example.Openfest.entity.Ticket;
+import com.example.Openfest.entity.TicketOrder;
 import com.example.Openfest.entity.TicketStatus;
 import com.example.Openfest.entity.User;
 import com.example.Openfest.repository.EventRepository;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -56,13 +58,17 @@ public class TicketService {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
 
-        Optional<Ticket> existingTicket = ticketRepository.findByEventIdAndAttendeeId(eventId, attendee.getId());
-        if (existingTicket.isPresent()) {
-            Ticket ticket = existingTicket.get();
-            if (ticket.getStatus() != TicketStatus.CANCELLED) {
-                ensureRsvpRecord(event, attendee);
-                return TicketResponse.fromEntity(ticket);
-            }
+        List<Ticket> existingTickets = ticketRepository.findByEventIdAndAttendeeId(eventId, attendee.getId());
+        Optional<Ticket> activeExisting = existingTickets.stream()
+                .filter(t -> t.getStatus() != TicketStatus.CANCELLED)
+                .findFirst();
+        if (activeExisting.isPresent()) {
+            ensureRsvpRecord(event, attendee);
+            return TicketResponse.fromEntity(activeExisting.get());
+        }
+
+        if (!existingTickets.isEmpty()) {
+            Ticket ticket = existingTickets.get(0);
             // Reactivate a previously cancelled ticket if event is published
             if (event.getStatus() != EventStatus.PUBLISHED) {
                 throw new ResponseStatusException(
@@ -93,6 +99,31 @@ public class TicketService {
         Ticket ticket = new Ticket(ticketCode, event, attendee);
         Ticket savedTicket = ticketRepository.save(ticket);
         return TicketResponse.fromEntity(savedTicket);
+    }
+
+    @Transactional
+    public List<Ticket> issueTicketsForOrder(TicketOrder order) {
+        if (order.getId() != null && ticketRepository.existsByOrderId(order.getId())) {
+            return ticketRepository.findByOrderIdOrderByIdAsc(order.getId());
+        }
+
+        int quantity = order.getQuantity() != null ? order.getQuantity() : 1;
+        List<Ticket> issued = new ArrayList<>(quantity);
+        for (int i = 0; i < quantity; i++) {
+            String ticketCode = generateUniqueTicketCode();
+            Ticket ticket = new Ticket(ticketCode, order.getEvent(), order.getBuyer(), order);
+            issued.add(ticketRepository.save(ticket));
+        }
+
+        ensureRsvpForOrder(order.getEvent(), order.getBuyer());
+        return issued;
+    }
+
+    private void ensureRsvpForOrder(Event event, User attendee) {
+        if (rsvpRepository != null && event != null && attendee != null
+                && !rsvpRepository.existsByEventIdAndUserId(event.getId(), attendee.getId())) {
+            rsvpRepository.save(new Rsvp(event, attendee));
+        }
     }
 
     private void ensureRsvpRecord(Event event, User attendee) {
@@ -169,11 +200,21 @@ public class TicketService {
             );
         }
 
+        if (ticket.getOrder() != null
+                && ticket.getOrder().getTotalAmountCents() != null
+                && ticket.getOrder().getTotalAmountCents() > 0L) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Paid tickets cannot be cancelled online; please contact the organizer for refunds"
+            );
+        }
+
         ticket.markCancelled();
         Ticket saved = ticketRepository.save(ticket);
 
         Long eventId = ticket.getEvent() != null ? ticket.getEvent().getId() : null;
-        if (rsvpRepository != null && eventId != null) {
+        if (rsvpRepository != null && eventId != null
+                && ticketRepository.countByEventIdAndAttendeeIdAndStatusNot(eventId, attendee.getId(), TicketStatus.CANCELLED) == 0L) {
             rsvpRepository.deleteByEventIdAndUserId(eventId, attendee.getId());
         }
 

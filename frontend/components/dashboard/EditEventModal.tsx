@@ -4,17 +4,26 @@ import type {
   AgeRestriction,
   EventResponse,
   EventStatus,
-  UpdateEventPayload,
 } from "@/lib/api/events";
 import { AGE_RESTRICTION_OPTIONS } from "@/lib/helpers/events";
 import { CloseIcon } from "@/components/ui/Icons";
 
+export interface EditEventFormState {
+  title: string;
+  description: string;
+  location: string;
+  capacity: number;
+  ageRestriction: AgeRestriction;
+  priceDollars: string;
+  status?: EventStatus;
+}
+
 interface EditEventModalProps {
   event: EventResponse;
-  formData: UpdateEventPayload;
+  formData: EditEventFormState;
   errors: Record<string, string>;
   isUpdating: boolean;
-  onChange: (next: UpdateEventPayload) => void;
+  onChange: (next: EditEventFormState) => void;
   onClose: () => void;
   onSave: () => void;
 }
@@ -158,11 +167,11 @@ export default function EditEventModal({
                 type="number"
                 step="0.01"
                 min="0"
-                value={formData.price}
+                value={formData.priceDollars}
                 onChange={(e) =>
                   onChange({
                     ...formData,
-                    price: parseFloat(e.target.value) || 0,
+                    priceDollars: e.target.value,
                   })
                 }
                 className="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl border border-[#EAE5DE] bg-[#F9F2ED] text-[#1D1B18] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0038C4]/20 focus:border-[#0038C4]"

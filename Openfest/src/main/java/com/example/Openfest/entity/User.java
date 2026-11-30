@@ -20,6 +20,12 @@ public class User {
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
+    @Column(name = "stripe_account_id", unique = true, length = 255)
+    private String stripeAccountId;
+
+    @Column(name = "stripe_charges_enabled", nullable = false, columnDefinition = "BOOLEAN DEFAULT FALSE")
+    private boolean stripeChargesEnabled = false;
+
     protected User() {
         // Required by JPA
     }
@@ -44,5 +50,25 @@ public class User {
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public String getStripeAccountId() {
+        return stripeAccountId;
+    }
+
+    public void setStripeAccountId(String stripeAccountId) {
+        this.stripeAccountId = stripeAccountId;
+    }
+
+    public boolean isStripeChargesEnabled() {
+        return stripeChargesEnabled;
+    }
+
+    public void setStripeChargesEnabled(boolean stripeChargesEnabled) {
+        this.stripeChargesEnabled = stripeChargesEnabled;
+    }
+
+    public boolean isStripePayoutReady() {
+        return stripeAccountId != null && !stripeAccountId.isBlank() && stripeChargesEnabled;
     }
 }

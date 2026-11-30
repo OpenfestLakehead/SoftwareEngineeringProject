@@ -29,10 +29,37 @@ export function formatAgeRestriction(age: string): string {
 }
 
 /**
- * Format an event price into "Free RSVP" or "$XX.XX CAD".
+ * Convert a dollar string or number (e.g. "25.50" or 25.5) into integer cents.
  */
-export function formatEventPrice(price: number): string {
-  return Number(price) === 0 ? "Free RSVP" : `$${Number(price).toFixed(2)} CAD`;
+export function dollarsToCents(dollars: string | number): number {
+  const num = typeof dollars === "number" ? dollars : Number.parseFloat(dollars);
+  if (!Number.isFinite(num) || num <= 0) {
+    return 0;
+  }
+  return Math.round(num * 100);
+}
+
+/**
+ * Convert integer cents into a fixed two-decimal dollar string (e.g. 2550 -> "25.50").
+ */
+export function centsToDollars(cents: number): string {
+  const safeCents = Number.isFinite(cents) ? cents : 0;
+  return (safeCents / 100).toFixed(2);
+}
+
+/**
+ * Format integer cents into a currency display string (e.g. "$25.50 CAD").
+ */
+export function formatCents(cents: number, currency = "CAD"): string {
+  const safeCents = Number.isFinite(cents) ? cents : 0;
+  return `$${(safeCents / 100).toFixed(2)} ${currency.toUpperCase()}`;
+}
+
+/**
+ * Format an event price in cents into "Free RSVP" or "$XX.XX CAD".
+ */
+export function formatEventPrice(priceCents: number): string {
+  return Number(priceCents) === 0 ? "Free RSVP" : formatCents(Number(priceCents), "CAD");
 }
 
 /**

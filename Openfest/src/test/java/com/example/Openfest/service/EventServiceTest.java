@@ -19,7 +19,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.lang.reflect.Field;
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -64,7 +63,7 @@ class EventServiceTest {
                 "New York",
                 500,
                 AgeRestriction.ALL_AGES,
-                new BigDecimal("25.00"),
+                2500L,
                 EventStatus.DRAFT
         );
 
@@ -79,6 +78,7 @@ class EventServiceTest {
         assertEquals("New York", response.getCity());
         assertEquals("Central Park, New York", response.getLocation());
         assertEquals(500, response.getCapacity());
+        assertEquals(2500L, response.getPriceCents());
         assertEquals(EventStatus.DRAFT, response.getStatus());
         assertEquals("creator@openfest.com", response.getCreatorEmail());
     }
@@ -93,7 +93,7 @@ class EventServiceTest {
                 "Thunder Bay",
                 200,
                 AgeRestriction.EIGHTEEN_PLUS,
-                BigDecimal.ZERO,
+                0L,
                 EventStatus.PUBLISHED
         );
 
@@ -115,8 +115,8 @@ class EventServiceTest {
         User creator = new User("creator@openfest.com", "hashedPassword");
         setId(creator, 1L);
 
-        Event event1 = new Event(creator, "Event 1", "Desc 1", "Loc 1", 100, AgeRestriction.ALL_AGES, BigDecimal.TEN, EventStatus.PUBLISHED);
-        Event event2 = new Event(creator, "Event 2", "Desc 2", "Loc 2", 200, AgeRestriction.EIGHTEEN_PLUS, BigDecimal.ZERO, EventStatus.DRAFT);
+        Event event1 = new Event(creator, "Event 1", "Desc 1", "Loc 1", 100, AgeRestriction.ALL_AGES, 1000L, EventStatus.PUBLISHED);
+        Event event2 = new Event(creator, "Event 2", "Desc 2", "Loc 2", 200, AgeRestriction.EIGHTEEN_PLUS, 0L, EventStatus.DRAFT);
 
         when(userRepository.findByEmail("creator@openfest.com")).thenReturn(Optional.of(creator));
         when(eventRepository.findByCreatorIdOrderByCreatedAtDesc(1L)).thenReturn(List.of(event1, event2));
@@ -133,7 +133,7 @@ class EventServiceTest {
         User creator = new User("creator@openfest.com", "hashedPassword");
         setId(creator, 1L);
 
-        Event event = new Event(creator, "Old Title", "Old Desc", "Old Loc", 50, AgeRestriction.ALL_AGES, BigDecimal.ZERO, EventStatus.DRAFT);
+        Event event = new Event(creator, "Old Title", "Old Desc", "Old Loc", 50, AgeRestriction.ALL_AGES, 0L, EventStatus.DRAFT);
         setId(event, 10L);
 
         UpdateEventRequest updateRequest = new UpdateEventRequest(
@@ -142,7 +142,7 @@ class EventServiceTest {
                 "New Loc",
                 150,
                 AgeRestriction.TWENTY_ONE_PLUS,
-                new BigDecimal("15.50"),
+                1550L,
                 EventStatus.PUBLISHED
         );
 
@@ -157,7 +157,7 @@ class EventServiceTest {
         assertEquals("New Loc", response.getLocation());
         assertEquals(150, response.getCapacity());
         assertEquals(AgeRestriction.TWENTY_ONE_PLUS, response.getAgeRestriction());
-        assertEquals(new BigDecimal("15.50"), response.getPrice());
+        assertEquals(1550L, response.getPriceCents());
         assertEquals(EventStatus.PUBLISHED, response.getStatus());
     }
 
@@ -166,7 +166,7 @@ class EventServiceTest {
         User creator = new User("creator@openfest.com", "hashedPassword");
         setId(creator, 1L);
 
-        Event event = new Event(creator, "Fest", "Desc", "Loc", 100, AgeRestriction.ALL_AGES, BigDecimal.ZERO, EventStatus.PUBLISHED);
+        Event event = new Event(creator, "Fest", "Desc", "Loc", 100, AgeRestriction.ALL_AGES, 0L, EventStatus.PUBLISHED);
         setId(event, 20L);
 
         when(eventRepository.findById(20L)).thenReturn(Optional.of(event));
@@ -186,14 +186,14 @@ class EventServiceTest {
         User anotherUser = new User("other@openfest.com", "hashedPassword");
         setId(anotherUser, 2L);
 
-        Event event = new Event(creator, "Fest", "Desc", "Loc", 100, AgeRestriction.ALL_AGES, BigDecimal.ZERO, EventStatus.PUBLISHED);
+        Event event = new Event(creator, "Fest", "Desc", "Loc", 100, AgeRestriction.ALL_AGES, 0L, EventStatus.PUBLISHED);
         setId(event, 30L);
 
         when(eventRepository.findById(30L)).thenReturn(Optional.of(event));
         when(userRepository.findByEmail("other@openfest.com")).thenReturn(Optional.of(anotherUser));
 
         UpdateEventRequest updateRequest = new UpdateEventRequest(
-                "Hijack", "Desc", "Loc", 10, AgeRestriction.ALL_AGES, BigDecimal.ZERO, EventStatus.PUBLISHED
+                "Hijack", "Desc", "Loc", 10, AgeRestriction.ALL_AGES, 0L, EventStatus.PUBLISHED
         );
 
         assertThrows(ResponseStatusException.class, () ->
@@ -204,10 +204,10 @@ class EventServiceTest {
     @Test
     void getPublishedEvents_NoFilters_ReturnsOnlyPublishedEvents() {
         User creator = new User("creator@openfest.com", "hashedPassword");
-        Event publishedEvent = new Event(creator, "Summer Jam", "Live music", "Thunder Bay, Ontario, Canada", 200, AgeRestriction.ALL_AGES, BigDecimal.ZERO, EventStatus.PUBLISHED);
-        Event draftEvent = new Event(creator, "Draft Fest", "Unpublished", "Toronto, Ontario, Canada", 100, AgeRestriction.ALL_AGES, BigDecimal.TEN, EventStatus.DRAFT);
-        Event closedEvent = new Event(creator, "Closed Fest", "Closed", "Ottawa, Ontario, Canada", 100, AgeRestriction.ALL_AGES, BigDecimal.TEN, EventStatus.CLOSED);
-        Event soldOutEvent = new Event(creator, "Sold Out Fest", "Full", "London, Ontario, Canada", 100, AgeRestriction.ALL_AGES, BigDecimal.TEN, EventStatus.SOLD_OUT);
+        Event publishedEvent = new Event(creator, "Summer Jam", "Live music", "Thunder Bay, Ontario, Canada", 200, AgeRestriction.ALL_AGES, 0L, EventStatus.PUBLISHED);
+        Event draftEvent = new Event(creator, "Draft Fest", "Unpublished", "Toronto, Ontario, Canada", 100, AgeRestriction.ALL_AGES, 1000L, EventStatus.DRAFT);
+        Event closedEvent = new Event(creator, "Closed Fest", "Closed", "Ottawa, Ontario, Canada", 100, AgeRestriction.ALL_AGES, 1000L, EventStatus.CLOSED);
+        Event soldOutEvent = new Event(creator, "Sold Out Fest", "Full", "London, Ontario, Canada", 100, AgeRestriction.ALL_AGES, 1000L, EventStatus.SOLD_OUT);
 
         when(eventRepository.findByStatusOrderByCreatedAtDesc(EventStatus.PUBLISHED))
                 .thenReturn(List.of(publishedEvent, draftEvent, closedEvent, soldOutEvent));
@@ -223,9 +223,9 @@ class EventServiceTest {
     @Test
     void getPublishedEvents_KeywordAndCityFilters_MatchesCaseInsensitively() {
         User creator = new User("creator@openfest.com", "hashedPassword");
-        Event matchByTitle = new Event(creator, "Jazz Night", null, "Thunder Bay, Ontario, Canada", 120, AgeRestriction.EIGHTEEN_PLUS, new BigDecimal("15.00"), EventStatus.PUBLISHED);
-        Event matchByDesc = new Event(creator, "Lakefront Gathering", "Evening JAZZ showcase by the harbor", "Thunder Bay, Ontario, Canada", 150, AgeRestriction.ALL_AGES, BigDecimal.ZERO, EventStatus.PUBLISHED);
-        Event differentCity = new Event(creator, "Jazz Brunch", "Sunday jazz", "Toronto, Ontario, Canada", 80, AgeRestriction.ALL_AGES, new BigDecimal("20.00"), EventStatus.PUBLISHED);
+        Event matchByTitle = new Event(creator, "Jazz Night", null, "Thunder Bay, Ontario, Canada", 120, AgeRestriction.EIGHTEEN_PLUS, 1500L, EventStatus.PUBLISHED);
+        Event matchByDesc = new Event(creator, "Lakefront Gathering", "Evening JAZZ showcase by the harbor", "Thunder Bay, Ontario, Canada", 150, AgeRestriction.ALL_AGES, 0L, EventStatus.PUBLISHED);
+        Event differentCity = new Event(creator, "Jazz Brunch", "Sunday jazz", "Toronto, Ontario, Canada", 80, AgeRestriction.ALL_AGES, 2000L, EventStatus.PUBLISHED);
 
         when(eventRepository.findByStatusOrderByCreatedAtDesc(EventStatus.PUBLISHED))
                 .thenReturn(List.of(matchByTitle, matchByDesc, differentCity));
@@ -240,9 +240,9 @@ class EventServiceTest {
     @Test
     void getPublishedEvents_PriceFilters_FiltersFreeOnlyAndMaxPrice() {
         User creator = new User("creator@openfest.com", "hashedPassword");
-        Event freeEvent = new Event(creator, "Free Park Yoga", "Morning session", "Ottawa, Ontario, Canada", 50, AgeRestriction.ALL_AGES, BigDecimal.ZERO, EventStatus.PUBLISHED);
-        Event midEvent = new Event(creator, "Indie Concert", "Live bands", "Ottawa, Ontario, Canada", 100, AgeRestriction.EIGHTEEN_PLUS, new BigDecimal("25.00"), EventStatus.PUBLISHED);
-        Event priceyEvent = new Event(creator, "VIP Gala", "Dinner & show", "Ottawa, Ontario, Canada", 40, AgeRestriction.TWENTY_ONE_PLUS, new BigDecimal("95.00"), EventStatus.PUBLISHED);
+        Event freeEvent = new Event(creator, "Free Park Yoga", "Morning session", "Ottawa, Ontario, Canada", 50, AgeRestriction.ALL_AGES, 0L, EventStatus.PUBLISHED);
+        Event midEvent = new Event(creator, "Indie Concert", "Live bands", "Ottawa, Ontario, Canada", 100, AgeRestriction.EIGHTEEN_PLUS, 2500L, EventStatus.PUBLISHED);
+        Event priceyEvent = new Event(creator, "VIP Gala", "Dinner & show", "Ottawa, Ontario, Canada", 40, AgeRestriction.TWENTY_ONE_PLUS, 9500L, EventStatus.PUBLISHED);
 
         when(eventRepository.findByStatusOrderByCreatedAtDesc(EventStatus.PUBLISHED))
                 .thenReturn(List.of(freeEvent, midEvent, priceyEvent));
@@ -251,7 +251,7 @@ class EventServiceTest {
         assertEquals(1, freeResults.size());
         assertEquals("Free Park Yoga", freeResults.get(0).getTitle());
 
-        List<EventResponse> maxPriceResults = eventService.getPublishedEvents(null, null, false, new BigDecimal("25.00"), null);
+        List<EventResponse> maxPriceResults = eventService.getPublishedEvents(null, null, false, 2500L, null);
         assertEquals(2, maxPriceResults.size());
         assertEquals("Free Park Yoga", maxPriceResults.get(0).getTitle());
         assertEquals("Indie Concert", maxPriceResults.get(1).getTitle());
@@ -260,9 +260,9 @@ class EventServiceTest {
     @Test
     void getPublishedEvents_AgeRestrictionFilter_StrictMatch() {
         User creator = new User("creator@openfest.com", "hashedPassword");
-        Event allAges = new Event(creator, "Family Picnic", "Outdoor fun", "London, Ontario, Canada", 300, AgeRestriction.ALL_AGES, BigDecimal.ZERO, EventStatus.PUBLISHED);
-        Event eighteenPlus = new Event(creator, "Night Market", "Outdoor food & drinks", "London, Ontario, Canada", 200, AgeRestriction.EIGHTEEN_PLUS, new BigDecimal("10.00"), EventStatus.PUBLISHED);
-        Event twentyOnePlus = new Event(creator, "Craft Tasting", "Outdoor tasting", "London, Ontario, Canada", 100, AgeRestriction.TWENTY_ONE_PLUS, new BigDecimal("35.00"), EventStatus.PUBLISHED);
+        Event allAges = new Event(creator, "Family Picnic", "Outdoor fun", "London, Ontario, Canada", 300, AgeRestriction.ALL_AGES, 0L, EventStatus.PUBLISHED);
+        Event eighteenPlus = new Event(creator, "Night Market", "Outdoor food & drinks", "London, Ontario, Canada", 200, AgeRestriction.EIGHTEEN_PLUS, 1000L, EventStatus.PUBLISHED);
+        Event twentyOnePlus = new Event(creator, "Craft Tasting", "Outdoor tasting", "London, Ontario, Canada", 100, AgeRestriction.TWENTY_ONE_PLUS, 3500L, EventStatus.PUBLISHED);
 
         when(eventRepository.findByStatusOrderByCreatedAtDesc(EventStatus.PUBLISHED))
                 .thenReturn(List.of(allAges, eighteenPlus, twentyOnePlus));
@@ -271,7 +271,7 @@ class EventServiceTest {
         assertEquals(1, ageOnly.size());
         assertEquals("Night Market", ageOnly.get(0).getTitle());
 
-        List<EventResponse> combined = eventService.getPublishedEvents("outdoor", "London, Ontario, Canada", false, new BigDecimal("15.00"), AgeRestriction.EIGHTEEN_PLUS);
+        List<EventResponse> combined = eventService.getPublishedEvents("outdoor", "London, Ontario, Canada", false, 1500L, AgeRestriction.EIGHTEEN_PLUS);
         assertEquals(1, combined.size());
         assertEquals("Night Market", combined.get(0).getTitle());
     }

@@ -42,7 +42,7 @@ export default function EventDetailModal({ event }: EventDetailModalProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleClose]);
 
-  const isFree = Number(event.price) === 0;
+  const isFree = Number(event.priceCents) === 0;
 
   return (
     <div
@@ -69,7 +69,7 @@ export default function EventDetailModal({ event }: EventDetailModalProps) {
                     : "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]"
                 }`}
               >
-                {formatEventPrice(event.price)}
+                {formatEventPrice(event.priceCents)}
               </span>
               <span className="inline-flex items-center px-3 py-1 rounded-full font-mono text-xs font-semibold bg-[#F3EDE7] text-[#1D1B18] border border-[#EAE5DE]">
                 {formatAgeRestriction(event.ageRestriction)}

@@ -4,8 +4,10 @@ import com.example.Openfest.dto.TicketResponse;
 import com.example.Openfest.entity.AgeRestriction;
 import com.example.Openfest.entity.Event;
 import com.example.Openfest.entity.EventStatus;
+import com.example.Openfest.entity.OrderStatus;
 import com.example.Openfest.entity.Rsvp;
 import com.example.Openfest.entity.Ticket;
+import com.example.Openfest.entity.TicketOrder;
 import com.example.Openfest.entity.TicketStatus;
 import com.example.Openfest.entity.User;
 import com.example.Openfest.repository.EventRepository;
@@ -21,7 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.lang.reflect.Field;
-import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -73,7 +75,7 @@ class TicketServiceTest {
                 "Zilker Park, Austin, TX",
                 250,
                 AgeRestriction.ALL_AGES,
-                BigDecimal.ZERO,
+                0L,
                 status
         );
         setId(event, id);
@@ -88,7 +90,7 @@ class TicketServiceTest {
 
         when(userRepository.findByEmail("attendee@openfest.com")).thenReturn(Optional.of(attendee));
         when(eventRepository.findById(10L)).thenReturn(Optional.of(event));
-        when(ticketRepository.findByEventIdAndAttendeeId(10L, 2L)).thenReturn(Optional.empty());
+        when(ticketRepository.findByEventIdAndAttendeeId(10L, 2L)).thenReturn(List.of());
         when(ticketRepository.existsByTicketCode(anyString())).thenReturn(false);
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> {
             Ticket saved = inv.getArgument(0);
@@ -119,7 +121,7 @@ class TicketServiceTest {
 
         when(userRepository.findByEmail("attendee@openfest.com")).thenReturn(Optional.of(attendee));
         when(eventRepository.findById(10L)).thenReturn(Optional.of(event));
-        when(ticketRepository.findByEventIdAndAttendeeId(10L, 2L)).thenReturn(Optional.of(existingTicket));
+        when(ticketRepository.findByEventIdAndAttendeeId(10L, 2L)).thenReturn(List.of(existingTicket));
 
         TicketResponse response = ticketService.issueTicket(10L, "attendee@openfest.com");
 
@@ -136,7 +138,7 @@ class TicketServiceTest {
 
         when(userRepository.findByEmail("attendee@openfest.com")).thenReturn(Optional.of(attendee));
         when(eventRepository.findById(10L)).thenReturn(Optional.of(draftEvent));
-        when(ticketRepository.findByEventIdAndAttendeeId(10L, 2L)).thenReturn(Optional.empty());
+        when(ticketRepository.findByEventIdAndAttendeeId(10L, 2L)).thenReturn(List.of());
 
         ResponseStatusException ex = assertThrows(
                 ResponseStatusException.class,
@@ -267,7 +269,7 @@ class TicketServiceTest {
 
         when(userRepository.findByEmail("attendee@openfest.com")).thenReturn(Optional.of(attendee));
         when(rsvpRepository.findByUserId(2L)).thenReturn(List.of(existingRsvp));
-        when(ticketRepository.findByEventIdAndAttendeeId(10L, 2L)).thenReturn(Optional.empty());
+        when(ticketRepository.findByEventIdAndAttendeeId(10L, 2L)).thenReturn(List.of());
         when(ticketRepository.existsByTicketCode(anyString())).thenReturn(false);
         when(ticketRepository.findByAttendeeIdOrderByIssuedAtDesc(2L)).thenReturn(List.of(
                 new Ticket("OF-RECN-2345", event, attendee)
@@ -317,6 +319,53 @@ class TicketServiceTest {
                 () -> ticketService.cancelMyTicket("OF-CNCL-2345", "intruder@openfest.com")
         );
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verify(ticketRepository, never()).save(any(Ticket.class));
+    }
+
+    @Test
+    void issueTicketsForOrder_IssuesQuantityTicketsIdempotently() {
+        RsvpRepository rsvpRepository = mock(RsvpRepository.class);
+        ticketService.setRsvpRepository(rsvpRepository);
+
+        User creator = createTestUser(1L, "creator@openfest.com");
+        User buyer = createTestUser(2L, "buyer@openfest.com");
+        Event event = createTestEvent(10L, creator, "Paid Outdoor Fest", EventStatus.PUBLISHED);
+        TicketOrder order = new TicketOrder(
+                event, buyer, 3, 2500L, 7500L, 238L, "cad", OrderStatus.PAID, "acct_org", Instant.now()
+        );
+        setId(order, 77L);
+
+        when(ticketRepository.existsByOrderId(77L)).thenReturn(false);
+        when(ticketRepository.existsByTicketCode(anyString())).thenReturn(false);
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(rsvpRepository.existsByEventIdAndUserId(10L, 2L)).thenReturn(false);
+
+        List<Ticket> issued = ticketService.issueTicketsForOrder(order);
+
+        assertEquals(3, issued.size());
+        verify(ticketRepository, times(3)).save(any(Ticket.class));
+        verify(rsvpRepository, times(1)).save(any(Rsvp.class));
+    }
+
+    @Test
+    void cancelMyTicket_PaidTicket_ThrowsBadRequest() {
+        User creator = createTestUser(1L, "creator@openfest.com");
+        User buyer = createTestUser(2L, "buyer@openfest.com");
+        Event event = createTestEvent(10L, creator, "Paid Outdoor Fest", EventStatus.PUBLISHED);
+        TicketOrder order = new TicketOrder(
+                event, buyer, 1, 2500L, 2500L, 113L, "cad", OrderStatus.PAID, "acct_org", Instant.now()
+        );
+        setId(order, 88L);
+        Ticket paidTicket = new Ticket("OF-PAID-2345", event, buyer, order);
+
+        when(userRepository.findByEmail("buyer@openfest.com")).thenReturn(Optional.of(buyer));
+        when(ticketRepository.findByTicketCode("OF-PAID-2345")).thenReturn(Optional.of(paidTicket));
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> ticketService.cancelMyTicket("OF-PAID-2345", "buyer@openfest.com")
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
         verify(ticketRepository, never()).save(any(Ticket.class));
     }
 }

@@ -55,6 +55,7 @@ public class SecurityConfig {
                 .csrfTokenRepository(
                     new HttpSessionCsrfTokenRepository()
                 )
+                .ignoringRequestMatchers("/api/webhooks/stripe")
             )
 
             .authorizeHttpRequests(auth -> auth
@@ -66,6 +67,11 @@ public class SecurityConfig {
                 .requestMatchers(
                     HttpMethod.POST,
                     "/api/auth/register"
+                ).permitAll()
+
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/webhooks/stripe"
                 ).permitAll()
 
                 .requestMatchers(

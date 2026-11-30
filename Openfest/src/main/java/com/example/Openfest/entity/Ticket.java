@@ -9,7 +9,8 @@ import java.time.LocalDateTime;
     indexes = {
         @Index(name = "idx_tickets_ticket_code", columnList = "ticket_code", unique = true),
         @Index(name = "idx_tickets_attendee_id", columnList = "attendee_id"),
-        @Index(name = "idx_tickets_event_id", columnList = "event_id")
+        @Index(name = "idx_tickets_event_id", columnList = "event_id"),
+        @Index(name = "idx_tickets_order_id", columnList = "order_id")
     }
 )
 public class Ticket {
@@ -29,6 +30,10 @@ public class Ticket {
     @JoinColumn(name = "attendee_id", nullable = false)
     private User attendee;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "order_id")
+    private TicketOrder order;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
     private TicketStatus status;
@@ -44,9 +49,14 @@ public class Ticket {
     }
 
     public Ticket(String ticketCode, Event event, User attendee) {
+        this(ticketCode, event, attendee, null);
+    }
+
+    public Ticket(String ticketCode, Event event, User attendee, TicketOrder order) {
         this.ticketCode = ticketCode;
         this.event = event;
         this.attendee = attendee;
+        this.order = order;
         this.status = TicketStatus.ACTIVE;
         this.issuedAt = LocalDateTime.now();
     }
@@ -65,6 +75,10 @@ public class Ticket {
 
     public User getAttendee() {
         return attendee;
+    }
+
+    public TicketOrder getOrder() {
+        return order;
     }
 
     public TicketStatus getStatus() {

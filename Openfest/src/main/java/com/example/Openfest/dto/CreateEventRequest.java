@@ -2,13 +2,10 @@ package com.example.Openfest.dto;
 
 import com.example.Openfest.entity.AgeRestriction;
 import com.example.Openfest.entity.EventStatus;
-import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-
-import java.math.BigDecimal;
 
 public class CreateEventRequest {
 
@@ -32,8 +29,8 @@ public class CreateEventRequest {
     private AgeRestriction ageRestriction;
 
     @NotNull(message = "Price is required")
-    @DecimalMin(value = "0.00", message = "Price cannot be negative")
-    private BigDecimal price;
+    @Min(value = 0, message = "Price cannot be negative")
+    private Long priceCents;
 
     @NotNull(message = "Event status is required (DRAFT or PUBLISHED)")
     private EventStatus status;
@@ -43,14 +40,14 @@ public class CreateEventRequest {
 
     public CreateEventRequest(String title, String description, String addressfield1, String city,
                               Integer capacity, AgeRestriction ageRestriction,
-                              BigDecimal price, EventStatus status) {
+                              Long priceCents, EventStatus status) {
         this.title = title;
         this.description = description;
         this.addressfield1 = addressfield1;
         this.city = city;
         this.capacity = capacity;
         this.ageRestriction = ageRestriction;
-        this.price = price;
+        this.priceCents = priceCents;
         this.status = status;
     }
 
@@ -102,12 +99,12 @@ public class CreateEventRequest {
         this.ageRestriction = ageRestriction;
     }
 
-    public BigDecimal getPrice() {
-        return price;
+    public Long getPriceCents() {
+        return priceCents;
     }
 
-    public void setPrice(BigDecimal price) {
-        this.price = price;
+    public void setPriceCents(Long priceCents) {
+        this.priceCents = priceCents;
     }
 
     public EventStatus getStatus() {

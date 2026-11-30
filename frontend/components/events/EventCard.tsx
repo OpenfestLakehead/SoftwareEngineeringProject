@@ -15,7 +15,7 @@ interface EventCardProps {
 }
 
 export default function EventCard({ event, filterQuery }: EventCardProps) {
-  const isFree = Number(event.price) === 0;
+  const isFree = Number(event.priceCents) === 0;
   const quickPreviewHref = filterQuery
     ? `/events?${filterQuery}&eventId=${event.id}`
     : `/events?eventId=${event.id}`;
@@ -102,7 +102,7 @@ export default function EventCard({ event, filterQuery }: EventCardProps) {
               isFree ? "text-[#005539]" : "text-[#1D1B18]"
             }`}
           >
-            {formatEventPrice(event.price)}
+            {formatEventPrice(event.priceCents)}
           </span>
         </div>
 

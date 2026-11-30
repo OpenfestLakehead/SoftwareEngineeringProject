@@ -9,5 +9,7 @@ public interface UserRepository
 
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByStripeAccountId(String stripeAccountId);
+
     boolean existsByEmail(String email);
 }

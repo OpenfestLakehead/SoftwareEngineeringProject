@@ -1,21 +1,27 @@
 package com.example.Openfest.service;
 
+import com.example.Openfest.config.StripeProperties;
 import com.example.Openfest.dto.CreateEventRequest;
 import com.example.Openfest.dto.EventResponse;
 import com.example.Openfest.dto.UpdateEventRequest;
 import com.example.Openfest.entity.AgeRestriction;
 import com.example.Openfest.entity.Event;
 import com.example.Openfest.entity.EventStatus;
+import com.example.Openfest.entity.OrderStatus;
+import com.example.Openfest.entity.TicketStatus;
 import com.example.Openfest.entity.User;
 import com.example.Openfest.repository.EventRepository;
+import com.example.Openfest.repository.TicketOrderRepository;
+import com.example.Openfest.repository.TicketRepository;
 import com.example.Openfest.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -23,9 +29,14 @@ import java.util.stream.Collectors;
 @Service
 public class EventService {
 
+    private static final long DEFAULT_MIN_PAID_CENTS = 50L;
+
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private TicketRepository ticketRepository;
+    private TicketOrderRepository ticketOrderRepository;
+    private StripeProperties stripeProperties;
 
     public EventService(EventRepository eventRepository,
                         UserRepository userRepository,
@@ -35,9 +46,25 @@ public class EventService {
         this.passwordEncoder = passwordEncoder;
     }
 
+    @Autowired(required = false)
+    public void setTicketRepository(TicketRepository ticketRepository) {
+        this.ticketRepository = ticketRepository;
+    }
+
+    @Autowired(required = false)
+    public void setTicketOrderRepository(TicketOrderRepository ticketOrderRepository) {
+        this.ticketOrderRepository = ticketOrderRepository;
+    }
+
+    @Autowired(required = false)
+    public void setStripeProperties(StripeProperties stripeProperties) {
+        this.stripeProperties = stripeProperties;
+    }
+
     @Transactional
     public EventResponse createEvent(CreateEventRequest request, String authenticatedEmail) {
         User creator = resolveCreator(authenticatedEmail);
+        validatePriceCents(request.getPriceCents());
 
         // Ensure status is either DRAFT or PUBLISHED
         EventStatus status = request.getStatus();
@@ -53,12 +80,12 @@ public class EventService {
                 request.getCity().trim(),
                 request.getCapacity(),
                 request.getAgeRestriction(),
-                request.getPrice(),
+                request.getPriceCents(),
                 status
         );
 
         Event savedEvent = eventRepository.save(event);
-        return EventResponse.fromEntity(savedEvent);
+        return toEventResponse(savedEvent);
     }
 
     @Transactional(readOnly = true)
@@ -66,7 +93,7 @@ public class EventService {
             String q,
             String city,
             Boolean freeOnly,
-            BigDecimal maxPrice,
+            Long maxPriceCents,
             AgeRestriction ageRestriction) {
 
         List<Event> publishedEvents = eventRepository.findByStatusOrderByCreatedAtDesc(EventStatus.PUBLISHED);
@@ -102,15 +129,14 @@ public class EventService {
                 })
                 .filter(event -> {
                     if (Boolean.TRUE.equals(freeOnly)) {
-                        return event.getPrice() != null
-                                && event.getPrice().compareTo(BigDecimal.ZERO) == 0;
+                        return event.isFree();
                     }
                     return true;
                 })
                 .filter(event -> {
-                    if (maxPrice != null) {
-                        return event.getPrice() != null
-                                && event.getPrice().compareTo(maxPrice) <= 0;
+                    if (maxPriceCents != null) {
+                        return event.getPriceCents() != null
+                                && event.getPriceCents() <= maxPriceCents;
                     }
                     return true;
                 })
@@ -120,7 +146,7 @@ public class EventService {
                     }
                     return true;
                 })
-                .map(EventResponse::fromEntity)
+                .map(this::toEventResponse)
                 .collect(Collectors.toList());
     }
 
@@ -129,7 +155,7 @@ public class EventService {
         User creator = resolveCreator(authenticatedEmail);
         List<Event> events = eventRepository.findByCreatorIdOrderByCreatedAtDesc(creator.getId());
         return events.stream()
-                .map(EventResponse::fromEntity)
+                .map(this::toEventResponse)
                 .collect(Collectors.toList());
     }
 
@@ -137,7 +163,7 @@ public class EventService {
     public EventResponse getEventById(Long eventId) {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
-        return EventResponse.fromEntity(event);
+        return toEventResponse(event);
     }
 
     @Transactional
@@ -150,18 +176,20 @@ public class EventService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have permission to modify this event");
         }
 
+        validatePriceCents(request.getPriceCents());
+
         event.setTitle(request.getTitle().trim());
         event.setDescription(request.getDescription() != null ? request.getDescription().trim() : null);
         event.setLocation(request.getLocation().trim());
         event.setCapacity(request.getCapacity());
         event.setAgeRestriction(request.getAgeRestriction());
-        event.setPrice(request.getPrice());
+        event.setPriceCents(request.getPriceCents());
         if (request.getStatus() != null) {
             event.setStatus(request.getStatus());
         }
 
         Event updated = eventRepository.save(event);
-        return EventResponse.fromEntity(updated);
+        return toEventResponse(updated);
     }
 
     @Transactional
@@ -176,7 +204,41 @@ public class EventService {
 
         event.setStatus(newStatus);
         Event updated = eventRepository.save(event);
-        return EventResponse.fromEntity(updated);
+        return toEventResponse(updated);
+    }
+
+    private void validatePriceCents(Long priceCents) {
+        if (priceCents == null || priceCents < 0L) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Price cannot be negative");
+        }
+        long minCharge = stripeProperties != null
+                ? stripeProperties.getMinimumChargeCents()
+                : DEFAULT_MIN_PAID_CENTS;
+        if (priceCents > 0L && priceCents < minCharge) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Paid ticket price must be at least " + minCharge + " cents (or 0 for free events)"
+            );
+        }
+    }
+
+    private EventResponse toEventResponse(Event event) {
+        return EventResponse.fromEntity(event, computeAvailableSpots(event));
+    }
+
+    private Integer computeAvailableSpots(Event event) {
+        if (event.getCapacity() == null) {
+            return null;
+        }
+        if (event.getId() == null || ticketRepository == null) {
+            return event.getCapacity();
+        }
+        long activeTickets = ticketRepository.countByEventIdAndStatusNot(event.getId(), TicketStatus.CANCELLED);
+        long activeHolds = ticketOrderRepository != null
+                ? ticketOrderRepository.sumActiveHeldQuantity(event.getId(), OrderStatus.PENDING, Instant.now())
+                : 0L;
+        long remaining = Math.max(0L, event.getCapacity().longValue() - activeTickets - activeHolds);
+        return (int) Math.min(remaining, Integer.MAX_VALUE);
     }
 
     /**

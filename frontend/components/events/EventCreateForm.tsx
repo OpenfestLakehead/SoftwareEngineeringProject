@@ -13,6 +13,7 @@ import {
 } from "@/lib/api/events";
 import {
   AGE_RESTRICTION_OPTIONS,
+  dollarsToCents,
   formatAgeRestriction,
   formatEventPrice,
 } from "@/lib/helpers/events";
@@ -107,7 +108,12 @@ export default function EventCreateForm() {
     }
 
     const priceNum = parseFloat(formData.price);
-    if (formData.price === "" || Number.isNaN(priceNum) || priceNum < 0) {
+    const priceCents = dollarsToCents(formData.price);
+    if (isPaid) {
+      if (formData.price === "" || Number.isNaN(priceNum) || priceCents < 50) {
+        newErrors.price = "Paid ticket price must be at least $0.50 CAD.";
+      }
+    } else if (formData.price === "" || Number.isNaN(priceNum) || priceNum < 0) {
       newErrors.price = "Price must be 0.00 or higher.";
     }
 
@@ -132,7 +138,7 @@ export default function EventCreateForm() {
       city: formData.city.trim(),
       capacity: parseInt(formData.capacity, 10),
       ageRestriction: formData.ageRestriction,
-      price: isPaid ? parseFloat(formData.price) : 0,
+      priceCents: isPaid ? dollarsToCents(formData.price) : 0,
       status: targetStatus,
     };
 
@@ -148,7 +154,8 @@ export default function EventCreateForm() {
     }
   };
 
-  const parsedPrice = isPaid ? parseFloat(formData.price) || 0 : 0;
+  const parsedPriceCents = isPaid ? dollarsToCents(formData.price) : 0;
+  const parsedPrice = parsedPriceCents / 100;
   const parsedCapacity = parseInt(formData.capacity, 10) || 0;
   const estimatedGross = parsedPrice * parsedCapacity;
 
@@ -535,7 +542,7 @@ export default function EventCreateForm() {
               </span>
             </div>
             <div className="absolute bottom-3 right-3 bg-[#1D1B18]/85 backdrop-blur-md px-3 py-1 rounded-full text-white font-mono text-[11px] font-semibold">
-              {formatEventPrice(parsedPrice)}
+              {formatEventPrice(parsedPriceCents)}
             </div>
           </div>
 

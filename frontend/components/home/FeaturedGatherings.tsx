@@ -78,7 +78,7 @@ export default async function FeaturedGatherings() {
                         ? "lg:col-span-4"
                         : "lg:col-span-3";
 
-              const isFree = Number(evt.price) === 0;
+              const isFree = Number(evt.priceCents) === 0;
 
               return (
                 <Link
@@ -100,7 +100,7 @@ export default async function FeaturedGatherings() {
                           isFree ? "text-[#00704C]" : "text-[#9D4300]"
                         }`}
                       >
-                        {formatEventPrice(evt.price)}
+                        {formatEventPrice(evt.priceCents)}
                       </span>
                       <span className="px-2.5 py-1 rounded-full bg-[#1D1B18]/80 backdrop-blur-md text-white font-mono text-[11px] font-semibold uppercase">
                         {formatAgeRestriction(evt.ageRestriction)}

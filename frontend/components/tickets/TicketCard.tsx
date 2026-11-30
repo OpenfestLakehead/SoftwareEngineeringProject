@@ -213,7 +213,7 @@ export default function TicketCard({
                 ADMISSION VALUE
               </span>
               <span className="font-mono text-xl font-bold text-[#1D1B18]">
-                {event ? formatEventPrice(event.price) : "Free RSVP"}
+                {event ? formatEventPrice(event.priceCents) : "Free RSVP"}
               </span>
             </div>
 

@@ -12,7 +12,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
 import java.util.List;
 
 @RestController
@@ -30,11 +29,11 @@ public class EventController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String city,
             @RequestParam(required = false) Boolean freeOnly,
-            @RequestParam(required = false) BigDecimal maxPrice,
+            @RequestParam(required = false) Long maxPriceCents,
             @RequestParam(required = false) AgeRestriction ageRestriction) {
 
         List<EventResponse> events = eventService.getPublishedEvents(
-                q, city, freeOnly, maxPrice, ageRestriction);
+                q, city, freeOnly, maxPriceCents, ageRestriction);
         return ResponseEntity.ok(events);
     }
 
