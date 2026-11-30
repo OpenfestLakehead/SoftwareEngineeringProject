@@ -12,7 +12,6 @@ import {
   CheckCircleIcon,
   EyeIcon,
   EyeOffIcon,
-  LockIcon,
   MailIcon,
 } from "@/components/ui/Icons";
 

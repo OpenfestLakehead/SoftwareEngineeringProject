@@ -6,6 +6,8 @@ export interface Reservation {
   eventId: number;
   eventTitle: string;
   attendeeEmail: string;
+  ticketCode?: string | null;
+  ticketStatus?: string | null;
   createdAt: string;
 }
 

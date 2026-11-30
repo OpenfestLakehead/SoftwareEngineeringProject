@@ -15,6 +15,7 @@ import {
   CloseIcon,
   MapPinIcon,
 } from "@/components/ui/Icons";
+import RsvpButton from "@/components/events/RsvpButton";
 
 interface EventDetailModalProps {
   event: EventResponse;
@@ -145,23 +146,46 @@ export default function EventDetailModal({ event }: EventDetailModalProps) {
               </div>
             )}
           </dl>
+
+          {event.status === "PUBLISHED" && (
+            <div className="pt-4 border-t border-[#EAE5DE]">
+              <RsvpButton eventId={event.id} price={event.price} />
+            </div>
+          )}
         </div>
 
-        <div className="mt-6 pt-4 border-t border-[#EAE5DE] flex flex-wrap items-center justify-end gap-3">
-          <button
-            type="button"
-            onClick={handleClose}
-            className="px-5 py-2.5 text-xs font-semibold rounded-full border border-[#D5CEC4] text-[#1D1B18] hover:bg-[#F9F2ED] transition-colors"
-          >
-            Close
-          </button>
-          <Link
-            href={`/events/${event.id}`}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold rounded-full bg-[#1D1B18] hover:bg-[#0038C4] text-white transition-colors"
-          >
-            <span>Open Full Event Page</span>
-            <ArrowRightIcon className="w-3.5 h-3.5" />
-          </Link>
+        <div className="mt-6 pt-4 border-t border-[#EAE5DE] flex flex-wrap items-center justify-between gap-3">
+          {event.location?.trim() ? (
+            <a
+              href={buildGoogleMapsUrl(event.location)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold rounded-full bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8] border border-[#BFDBFE] transition-colors"
+            >
+              <MapPinIcon className="w-3.5 h-3.5" />
+              <span>Get Directions</span>
+              <ArrowUpRightIcon className="w-3.5 h-3.5" />
+            </a>
+          ) : (
+            <span />
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleClose}
+              className="px-5 py-2.5 text-xs font-semibold rounded-full border border-[#D5CEC4] text-[#1D1B18] hover:bg-[#F9F2ED] transition-colors"
+            >
+              Close
+            </button>
+            <Link
+              href={`/events/${event.id}`}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold rounded-full bg-[#1D1B18] hover:bg-[#0038C4] text-white transition-colors"
+            >
+              <span>Open Full Event Page</span>
+              <ArrowRightIcon className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </div>
       </div>
     </div>

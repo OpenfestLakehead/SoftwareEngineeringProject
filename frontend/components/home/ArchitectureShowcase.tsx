@@ -1,6 +1,3 @@
-"use client";
-
-import { useState } from "react";
 import Link from "next/link";
 import {
   ArrowRightIcon,
@@ -10,7 +7,6 @@ import {
 } from "@/components/ui/Icons";
 
 export default function ArchitectureShowcase() {
-  const [signupsOpenDemo, setSignupsOpenDemo] = useState(true);
 
   return (
     <section className="relative w-full py-16 bg-[#F9F2ED] border-y border-[#E7E1DC]">

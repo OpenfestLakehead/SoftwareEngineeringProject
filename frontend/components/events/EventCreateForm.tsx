@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import CityAutocomplete from "@/components/shared/CityAutocomplete";
+import { getCurrentUser } from "@/lib/api";
 import {
   createEventAction,
   type AgeRestriction,
@@ -25,6 +27,9 @@ import {
 } from "@/components/ui/Icons";
 
 export default function EventCreateForm() {
+  const router = useRouter();
+  const [authChecked, setAuthChecked] = useState(false);
+
   const [formData, setFormData] = useState({
     title: "",
     description: "",
@@ -40,6 +45,28 @@ export default function EventCreateForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdEvent, setCreatedEvent] = useState<EventResponse | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    getCurrentUser()
+      .then((user) => {
+        if (!active) return;
+        if (!user) {
+          router.replace("/login");
+          return;
+        }
+        setAuthChecked(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        router.replace("/login");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   const resetForm = () => {
     setFormData({
@@ -129,6 +156,17 @@ export default function EventCreateForm() {
     [formData.addressfield1.trim(), formData.city.trim()]
       .filter(Boolean)
       .join(", ") || "Your outdoor venue & city";
+
+  if (!authChecked) {
+    return (
+      <div className="py-16 text-center">
+        <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-[#EAE5DE] border-t-[#0038C4]" />
+        <p className="mt-4 font-mono text-xs uppercase tracking-wider text-[#747687]">
+          Verifying your session...
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

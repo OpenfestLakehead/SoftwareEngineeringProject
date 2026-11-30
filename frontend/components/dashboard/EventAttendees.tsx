@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { getEventRsvps, type Reservation } from "@/lib/api/rsvps";
+import type { TicketStatus } from "@/lib/api/tickets";
 import { formatTicketRef } from "@/lib/helpers/events";
 import { TicketStatusBadge } from "@/components/ui/StatusBadge";
 import { RefreshIcon, SearchIcon, UsersIcon } from "@/components/ui/Icons";
@@ -49,7 +50,7 @@ export default function EventAttendees({
     return attendees.filter(
       (a) =>
         a.attendeeEmail.toLowerCase().includes(q) ||
-        formatTicketRef(a.rsvpId).toLowerCase().includes(q),
+        (a.ticketCode || formatTicketRef(a.rsvpId)).toLowerCase().includes(q),
     );
   }, [attendees, query]);
 
@@ -148,25 +149,34 @@ export default function EventAttendees({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#EAE5DE] text-xs">
-                        {filteredAttendees.map((attendee) => (
-                          <tr
-                            key={attendee.rsvpId}
-                            className="hover:bg-[#FAF8F5]/70 transition-colors"
-                          >
-                            <td className="py-3 px-4 font-mono font-bold text-[#1D1B18] whitespace-nowrap">
-                              {formatTicketRef(attendee.rsvpId)}
-                            </td>
-                            <td className="py-3 px-4 text-[#1D1B18] break-all">
-                              {attendee.attendeeEmail}
-                            </td>
-                            <td className="py-3 px-4 whitespace-nowrap">
-                              <TicketStatusBadge status="ACTIVE" />
-                            </td>
-                            <td className="py-3 px-4 font-mono text-[#444655] text-right whitespace-nowrap">
-                              {new Date(attendee.createdAt).toLocaleDateString()}
-                            </td>
-                          </tr>
-                        ))}
+                        {filteredAttendees.map((attendee) => {
+                          const ticketIdLabel =
+                            attendee.ticketCode || formatTicketRef(attendee.rsvpId);
+                          const ticketStatus =
+                            (attendee.ticketStatus as TicketStatus) || "ACTIVE";
+
+                          return (
+                            <tr
+                              key={attendee.rsvpId}
+                              className="hover:bg-[#FAF8F5]/70 transition-colors"
+                            >
+                              <td className="py-3 px-4 font-mono font-bold text-[#1D1B18] whitespace-nowrap">
+                                {ticketIdLabel}
+                              </td>
+                              <td className="py-3 px-4 text-[#1D1B18] break-all">
+                                {attendee.attendeeEmail}
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <TicketStatusBadge status={ticketStatus} />
+                              </td>
+                              <td className="py-3 px-4 font-mono text-[#444655] text-right whitespace-nowrap">
+                                {new Date(
+                                  attendee.createdAt,
+                                ).toLocaleDateString()}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

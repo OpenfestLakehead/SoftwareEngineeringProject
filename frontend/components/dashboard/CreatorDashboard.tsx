@@ -13,6 +13,7 @@ import {
   type UpdateEventPayload,
 } from "@/lib/api/events";
 import {
+  buildGoogleMapsUrl,
   formatAgeRestriction,
   formatEventPrice,
 } from "@/lib/helpers/events";
@@ -21,6 +22,7 @@ import EventAttendees from "@/components/dashboard/EventAttendees";
 import EditEventModal from "@/components/dashboard/EditEventModal";
 import {
   AlertCircleIcon,
+  ArrowUpRightIcon,
   CalendarIcon,
   CheckCircleIcon,
   EditIcon,
@@ -465,10 +467,24 @@ export default function CreatorDashboard() {
                   )}
 
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs font-mono text-[#444655]">
-                    <span className="inline-flex items-center gap-1.5">
-                      <MapPinIcon className="w-3.5 h-3.5 text-[#FD761A]" />
-                      <span>{evt.location}</span>
-                    </span>
+                    {evt.location?.trim() ? (
+                      <a
+                        href={buildGoogleMapsUrl(evt.location)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open directions in Google Maps"
+                        className="inline-flex items-center gap-1.5 text-[#0038C4] hover:underline font-semibold"
+                      >
+                        <MapPinIcon className="w-3.5 h-3.5 text-[#FD761A] shrink-0" />
+                        <span>{evt.location}</span>
+                        <ArrowUpRightIcon className="w-3.5 h-3.5 shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5">
+                        <MapPinIcon className="w-3.5 h-3.5 text-[#FD761A]" />
+                        <span>{evt.location}</span>
+                      </span>
+                    )}
                     <span className="inline-flex items-center gap-1.5">
                       <CalendarIcon className="w-3.5 h-3.5 text-[#747687]" />
                       <span>

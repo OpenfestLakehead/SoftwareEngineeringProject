@@ -36,10 +36,10 @@ export function formatEventPrice(price: number): string {
 }
 
 /**
- * Build a safe Google Maps search URL for an event location or venue address.
+ * Build a safe Google Maps directions URL for an event location or venue address.
  */
 export function buildGoogleMapsUrl(location: string): string {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(location)}`;
 }
 
 /**

@@ -31,7 +31,7 @@ export default function EventDetailView({ event }: EventDetailViewProps) {
   const [copied, setCopied] = useState(false);
 
   const isFree = Number(event.price) === 0;
-  const canRsvp = event.status === "PUBLISHED" && isFree;
+  const isPublished = event.status === "PUBLISHED";
 
   const organizerInitial = event.creatorEmail
     ? event.creatorEmail.charAt(0).toUpperCase()
@@ -264,22 +264,33 @@ export default function EventDetailView({ event }: EventDetailViewProps) {
               </div>
 
               {/* Action */}
-              {canRsvp ? (
-                <RsvpButton eventId={event.id} />
+              {isPublished ? (
+                <RsvpButton eventId={event.id} price={event.price} />
               ) : (
                 <div className="rounded-2xl border border-[#EAE5DE] bg-[#F9F2ED] p-4 text-xs text-[#444655] leading-relaxed">
-                  {event.status !== "PUBLISHED"
-                    ? `Registrations are currently unavailable because this event status is ${event.status}.`
-                    : "Implement Paid ticket checkout Here :)"}
+                  {`Registrations are currently unavailable because this event status is ${event.status}.`}
                 </div>
               )}
 
               {/* Auxiliary Actions */}
-              <div className="flex items-center gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                {event.location?.trim() && (
+                  <a
+                    href={buildGoogleMapsUrl(event.location)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 py-2.5 px-4 rounded-full bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8] border border-[#BFDBFE] font-mono text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  >
+                    <MapPinIcon className="w-3.5 h-3.5" />
+                    <span>Get Directions</span>
+                    <ArrowUpRightIcon className="w-3.5 h-3.5" />
+                  </a>
+                )}
+
                 <button
                   type="button"
                   onClick={handleShare}
-                  className="flex-1 py-2.5 px-4 rounded-full bg-[#F3EDE7] hover:bg-[#EAE5DE] text-[#1D1B18] font-mono text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2.5 px-4 rounded-full bg-[#F3EDE7] hover:bg-[#EAE5DE] text-[#1D1B18] font-mono text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   {copied ? (
                     <>
@@ -295,9 +306,16 @@ export default function EventDetailView({ event }: EventDetailViewProps) {
                 </button>
               </div>
 
-              
+              {/* Trust Notes */}
               <div className="pt-4 border-t border-[#EAE5DE] space-y-2.5 text-xs font-mono text-[#444655]">
-                {/* Space under Share event, for future use */}
+                <div className="flex items-center gap-2.5">
+                  <TicketIcon className="w-4 h-4 text-[#005539] shrink-0" />
+                  <span>Instant scannable QR pass in My Tickets</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <LockIcon className="w-4 h-4 text-[#005539] shrink-0" />
+                  <span>CSRF-protected session reservation</span>
+                </div>
               </div>
             </aside>
           </div>
