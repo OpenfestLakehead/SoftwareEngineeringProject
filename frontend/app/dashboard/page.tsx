@@ -1,18 +1,17 @@
-
 import type { Metadata } from "next";
-import CreatorDashboard from "./CreatorDashboard";
-import MyRsvps from "./MyRsvps";
+import CreatorDashboard from "@/components/dashboard/CreatorDashboard";
 
 export const metadata: Metadata = {
-  title: "Dashboard | OpenFest",
-  description: "Manage your events and view your reservations",
+  title: "Creator Dashboard | OpenFest",
+  description: "Manage your outdoor gatherings and inspect attendee manifests",
 };
 
 export default function DashboardPage() {
   return (
-    <div className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-8">
-      <CreatorDashboard />
-      <MyRsvps />
-    </div>
+    <main className="w-full min-h-screen bg-[#FAF8F5] pb-20">
+      <div className="max-w-7xl mx-auto py-10 px-6 lg:px-12">
+        <CreatorDashboard />
+      </div>
+    </main>
   );
 }

@@ -29,8 +29,22 @@ export function formatAgeRestriction(age: string): string {
 }
 
 /**
- * Format an event price into "Free RSVP" or "$XX.XX".
+ * Format an event price into "Free RSVP" or "$XX.XX CAD".
  */
 export function formatEventPrice(price: number): string {
-  return price === 0 ? "Free RSVP" : `$${price.toFixed(2)}`;
+  return Number(price) === 0 ? "Free RSVP" : `$${Number(price).toFixed(2)} CAD`;
+}
+
+/**
+ * Build a safe Google Maps search URL for an event location or venue address.
+ */
+export function buildGoogleMapsUrl(location: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`;
+}
+
+/**
+ * Format a deterministic alphanumeric Entry Pass reference from an RSVP ID.
+ */
+export function formatTicketRef(rsvpId: number): string {
+  return `OF-RSVP-${String(rsvpId).padStart(4, "0")}`;
 }
