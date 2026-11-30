@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import {
   buildPublishedEventsQueryString,
@@ -6,9 +7,10 @@ import {
   type EventResponse,
   type PublishedEventsQuery,
 } from "@/lib/api/events";
-import EventCard from "./components/EventCard";
-import EventDetailModal from "./components/EventDetailModal";
-import EventFilterBar from "./components/EventFilterBar";
+import EventCard from "@/components/events/EventCard";
+import EventDetailModal from "@/components/events/EventDetailModal";
+import EventFilterBar from "@/components/events/EventFilterBar";
+import { PlusIcon } from "@/components/ui/Icons";
 
 interface ExploreEventsSearchParams {
   q?: string;
@@ -23,9 +25,23 @@ interface ExploreEventsPageProps {
   searchParams: Promise<ExploreEventsSearchParams>;
 }
 
-export default async function ExploreEventsPage({
-  searchParams,
-}: ExploreEventsPageProps) {
+function EventsFeedSkeleton() {
+  return (
+    <div className="mt-8 space-y-8">
+      <div className="h-40 rounded-3xl bg-white border border-[#EAE5DE] animate-pulse" />
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            className="h-96 rounded-3xl bg-white border border-[#EAE5DE] animate-pulse"
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+async function ExploreEventsContent({ searchParams }: ExploreEventsPageProps) {
   const params = await searchParams;
   const q = params.q?.trim() ?? "";
   const city = params.city?.trim() ?? "";
@@ -65,67 +81,97 @@ export default async function ExploreEventsPage({
     : events.find((evt) => evt.id === parsedId);
 
   return (
-    <main className="min-h-screen bg-white dark:bg-gray-950 text-gray-900 dark:text-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="pb-6 border-b border-gray-200 dark:border-gray-800">
-          <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 dark:text-white">
-            Explore Events
-          </h1>
-          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-            Browse upcoming published outdoor events across the community.
-          </p>
+    <>
+      <EventFilterBar
+        key={filterQuery}
+        initialQuery={q}
+        initialCity={city}
+        initialFreeOnly={freeOnly}
+        initialMaxPrice={maxPrice}
+        initialAgeRestriction={ageRestriction}
+        resultCount={events.length}
+      />
+
+      {loadError ? (
+        <div className="mt-8 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-5 text-sm text-[#B91C1C]">
+          <p className="font-semibold">Unable to load events</p>
+          <p className="mt-1">{loadError}</p>
         </div>
+      ) : events.length === 0 ? (
+        <div className="mt-10 text-center py-16 px-6 rounded-3xl border border-[#EAE5DE] bg-white shadow-sm">
+          <h2 className="font-display-serif text-3xl text-[#1D1B18]">
+            {hasActiveFilters
+              ? "No gatherings matched your filters"
+              : "No published gatherings yet"}
+          </h2>
+          <p className="mt-2 text-sm text-[#444655] max-w-md mx-auto">
+            {hasActiveFilters
+              ? "Try broadening your search keywords, clearing the city filter, or adjusting your price cap."
+              : "Check back soon for upcoming outdoor events across the community."}
+          </p>
+          {hasActiveFilters && (
+            <div className="mt-6">
+              <Link
+                href="/events"
+                className="inline-flex items-center px-6 py-2.5 text-xs font-bold rounded-full bg-[#1D1B18] hover:bg-[#0038C4] text-white transition-colors"
+              >
+                Clear All Filters
+              </Link>
+            </div>
+          )}
+        </div>
+      ) : (
+        <section className="mt-8 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+          {events.map((evt) => (
+            <EventCard
+              key={evt.id}
+              event={evt}
+              filterQuery={filterQuery || undefined}
+            />
+          ))}
+        </section>
+      )}
 
-        <EventFilterBar
-          key={filterQuery}
-          initialQuery={q}
-          initialCity={city}
-          initialFreeOnly={freeOnly}
-          initialMaxPrice={maxPrice}
-          initialAgeRestriction={ageRestriction}
-        />
+      {selectedEvent && (
+        <Suspense fallback={null}>
+          <EventDetailModal event={selectedEvent} />
+        </Suspense>
+      )}
+    </>
+  );
+}
 
-        {loadError ? (
-          <div className="mt-8 rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/30 p-4 text-sm text-red-600 dark:text-red-400">
-            <p className="font-semibold">Unable to load events</p>
-            <p className="mt-1">{loadError}</p>
-          </div>
-        ) : events.length === 0 ? (
-          <div className="mt-12 text-center py-16 px-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-              {hasActiveFilters ? "No events found" : "No published events yet"}
-            </h2>
-            <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-              {hasActiveFilters
-                ? "Try adjusting or clearing your search and filter criteria."
-                : "Check back soon for upcoming outdoor events."}
+export default function ExploreEventsPage({
+  searchParams,
+}: ExploreEventsPageProps) {
+  return (
+    <main className="w-full min-h-screen bg-[#FAF8F5] text-[#1D1B18] pb-20">
+      <div className="max-w-7xl mx-auto px-6 lg:px-12 py-10 lg:py-14">
+        <header className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-[#EAE5DE]">
+          <div className="space-y-3 max-w-3xl">
+            <h1 className="font-display-serif text-4xl sm:text-5xl lg:text-6xl text-[#1D1B18] tracking-tight font-normal leading-[1.06]">
+              Explore Gatherings &amp;{" "}
+              <span className="italic text-[#0038C4]">Open Air</span>{" "} Experiences
+            </h1>
+            <p className="text-base sm:text-lg text-[#444655] max-w-2xl leading-relaxed">
+              Discover outdoor concerts, cultural festivals, and community gatherings happening across Ontario
             </p>
-            {hasActiveFilters && (
-              <div className="mt-6">
-                <Link
-                  href="/events"
-                  className="inline-flex items-center px-4 py-2 text-sm font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors"
-                >
-                  Clear All Filters
-                </Link>
-              </div>
-            )}
           </div>
-        ) : (
-          <section
-            className="mt-8 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6"
-          >
-            {events.map((evt) => (
-              <EventCard
-                key={evt.id}
-                event={evt}
-                filterQuery={filterQuery || undefined}
-              />
-            ))}
-          </section>
-        )}
 
-        {selectedEvent && <EventDetailModal event={selectedEvent} />}
+          <div className="flex items-center gap-3 self-start md:self-end">
+            <Link
+              href="/events/create"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#1D1B18] hover:bg-[#0038C4] text-white text-xs font-bold transition-colors shadow-sm"
+            >
+              <PlusIcon className="w-3.5 h-3.5" />
+              <span>Create Event</span>
+            </Link>
+          </div>
+        </header>
+
+        <Suspense fallback={<EventsFeedSkeleton />}>
+          <ExploreEventsContent searchParams={searchParams} />
+        </Suspense>
       </div>
     </main>
   );

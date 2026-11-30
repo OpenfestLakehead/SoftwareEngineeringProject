@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { searchCities, type CityRecord } from "@/lib/cities";
+import { CloseIcon, MapPinIcon } from "@/components/ui/Icons";
 
 interface CityAutocompleteProps {
   value: string;
@@ -57,12 +58,13 @@ export default function CityAutocomplete({
     <div ref={containerRef} className="relative">
       <label
         htmlFor={inputId}
-        className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1"
+        className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#444655] mb-1.5"
       >
         {label}
       </label>
 
-      <div className="relative">
+      <div className="relative flex items-center">
+        <MapPinIcon className="w-4 h-4 text-[#747687] absolute left-3.5 pointer-events-none" />
         <input
           id={inputId}
           type="text"
@@ -83,26 +85,25 @@ export default function CityAutocomplete({
           }}
           placeholder={placeholder}
           autoComplete="off"
-          className="w-full px-3 py-2 pr-8 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+          className="w-full pl-10 pr-9 py-2.5 text-sm rounded-xl border border-[#EAE5DE] bg-[#F9F2ED] text-[#1D1B18] placeholder:text-[#747687] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0038C4]/20 focus:border-[#0038C4] transition-all"
         />
 
         {displayValue && (
           <button
             type="button"
             onClick={handleClear}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-sm px-1"
+            aria-label="Clear city selection"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#747687] hover:text-[#1D1B18] p-1 rounded-full hover:bg-[#EAE5DE]/60 transition-colors"
           >
-            ✕
+            <CloseIcon className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
 
       {showDropdown && (
-        <ul
-          className="absolute z-30 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg py-1 text-sm"
-        >
+        <ul className="absolute z-30 mt-1.5 max-h-60 w-full overflow-auto rounded-2xl border border-[#EAE5DE] bg-white shadow-xl py-1.5 text-sm">
           {results.length === 0 ? (
-            <li className="px-3 py-2 text-gray-500 dark:text-gray-400">
+            <li className="px-4 py-2.5 text-[#747687] font-mono text-xs">
               No matching cities
             </li>
           ) : (
@@ -113,9 +114,14 @@ export default function CityAutocomplete({
                   e.preventDefault();
                   selectResult(item);
                 }}
-                className="cursor-pointer px-3 py-2 text-gray-900 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800"
+                className="cursor-pointer px-4 py-2 text-[#1D1B18] hover:bg-[#F9F2ED] hover:text-[#0038C4] font-medium transition-colors flex items-center justify-between"
               >
-                {item.name}
+                <span>{item.name}</span>
+                {item.subcountry && (
+                  <span className="font-mono text-[11px] text-[#747687]">
+                    {item.subcountry}
+                  </span>
+                )}
               </li>
             ))
           )}
