@@ -1,5 +1,6 @@
 package com.example.Openfest.service;
 
+import com.example.Openfest.dto.GateCheckInResponse;
 import com.example.Openfest.dto.TicketResponse;
 import com.example.Openfest.entity.Event;
 import com.example.Openfest.entity.EventStatus;
@@ -7,6 +8,7 @@ import com.example.Openfest.entity.Rsvp;
 import com.example.Openfest.entity.Ticket;
 import com.example.Openfest.entity.TicketStatus;
 import com.example.Openfest.entity.User;
+import com.example.Openfest.repository.EventGuardRepository;
 import com.example.Openfest.repository.EventRepository;
 import com.example.Openfest.repository.RsvpRepository;
 import com.example.Openfest.repository.TicketRepository;
@@ -34,6 +36,7 @@ public class TicketService {
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private RsvpRepository rsvpRepository;
+    private EventGuardRepository eventGuardRepository;
     private final SecureRandom secureRandom = new SecureRandom();
 
     public TicketService(TicketRepository ticketRepository,
@@ -47,6 +50,11 @@ public class TicketService {
     @Autowired(required = false)
     public void setRsvpRepository(RsvpRepository rsvpRepository) {
         this.rsvpRepository = rsvpRepository;
+    }
+
+    @Autowired(required = false)
+    public void setEventGuardRepository(EventGuardRepository eventGuardRepository) {
+        this.eventGuardRepository = eventGuardRepository;
     }
 
     @Transactional
@@ -178,6 +186,82 @@ public class TicketService {
         }
 
         return TicketResponse.fromEntity(saved);
+    }
+
+    @Transactional
+    public List<TicketResponse> getEventTicketsForGate(Long eventId, String authenticatedEmail) {
+        User staff = requireAuthenticatedUser(authenticatedEmail);
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+
+        requireGateAuthorization(event, staff);
+
+        // Auto-reconcile any existing RSVPs for this event missing a Ticket row
+        if (rsvpRepository != null) {
+            List<Rsvp> eventRsvps = rsvpRepository.findByEventId(eventId);
+            for (Rsvp rsvp : eventRsvps) {
+                User attendee = rsvp.getUser();
+                if (attendee != null && ticketRepository.findByEventIdAndAttendeeId(eventId, attendee.getId()).isEmpty()) {
+                    String ticketCode = generateUniqueTicketCode();
+                    ticketRepository.save(new Ticket(ticketCode, event, attendee));
+                }
+            }
+        }
+
+        return ticketRepository.findByEventIdOrderByIssuedAtDesc(eventId)
+                .stream()
+                .map(TicketResponse::fromEntity)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public GateCheckInResponse checkInTicket(Long eventId, String ticketCode, String authenticatedEmail) {
+        User staff = requireAuthenticatedUser(authenticatedEmail);
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+
+        requireGateAuthorization(event, staff);
+
+        if (ticketCode == null || ticketCode.isBlank()) {
+            return GateCheckInResponse.invalid("Invalid ticket");
+        }
+
+        String normalizedCode = ticketCode.trim().toUpperCase(Locale.ROOT);
+        Optional<Ticket> ticketOpt = ticketRepository.findByTicketCodeForUpdate(normalizedCode);
+
+        if (ticketOpt.isEmpty()) {
+            return GateCheckInResponse.invalid("Invalid ticket");
+        }
+
+        Ticket ticket = ticketOpt.get();
+        if (ticket.getEvent() == null || !ticket.getEvent().getId().equals(eventId)) {
+            return GateCheckInResponse.invalid("Invalid ticket");
+        }
+
+        if (ticket.getStatus() == TicketStatus.CANCELLED) {
+            return GateCheckInResponse.cancelled(TicketResponse.fromEntity(ticket));
+        }
+
+        if (ticket.getStatus() == TicketStatus.CHECKED_IN) {
+            return GateCheckInResponse.alreadyCheckedIn(TicketResponse.fromEntity(ticket));
+        }
+
+        ticket.markCheckedIn();
+        Ticket saved = ticketRepository.save(ticket);
+        return GateCheckInResponse.checkedIn(TicketResponse.fromEntity(saved));
+    }
+
+    private void requireGateAuthorization(Event event, User staff) {
+        boolean isCreator = event.getCreator() != null && event.getCreator().getId().equals(staff.getId());
+        boolean isGuard = eventGuardRepository != null
+                && eventGuardRepository.existsByEventIdAndGuardEmailIgnoreCase(event.getId(), staff.getEmail());
+
+        if (!isCreator && !isGuard) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only the event creator or an assigned Event Guard can operate gate check-in"
+            );
+        }
     }
 
     @Transactional
