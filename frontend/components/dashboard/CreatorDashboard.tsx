@@ -17,9 +17,11 @@ import {
   formatAgeRestriction,
   formatEventPrice,
 } from "@/lib/helpers/events";
+import { getGateAccessibleEvents } from "@/lib/api/gate";
 import { EventStatusBadge } from "@/components/ui/StatusBadge";
 import EventAttendees from "@/components/dashboard/EventAttendees";
 import EditEventModal from "@/components/dashboard/EditEventModal";
+import EventGuardsModal from "@/components/gate/EventGuardsModal";
 import {
   AlertCircleIcon,
   ArrowUpRightIcon,
@@ -28,8 +30,10 @@ import {
   EditIcon,
   MapPinIcon,
   PlusIcon,
+  QrCodeIcon,
   RefreshIcon,
   SearchIcon,
+  ShieldCheckIcon,
   TicketIcon,
 } from "@/components/ui/Icons";
 
@@ -48,6 +52,10 @@ export default function CreatorDashboard() {
   const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
 
   const [editingEvent, setEditingEvent] = useState<EventResponse | null>(null);
+  const [guardsEvent, setGuardsEvent] = useState<EventResponse | null>(null);
+  const [assignedGateEvents, setAssignedGateEvents] = useState<EventResponse[]>(
+    [],
+  );
   const [editFormData, setEditFormData] = useState<UpdateEventPayload>({
     title: "",
     description: "",
@@ -65,8 +73,13 @@ export default function CreatorDashboard() {
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const data = await getCreatorEventsAction();
-      setEvents(data);
+      const [owned, accessible] = await Promise.all([
+        getCreatorEventsAction(),
+        getGateAccessibleEvents().catch(() => [] as EventResponse[]),
+      ]);
+      setEvents(owned);
+      const ownedIds = new Set(owned.map((e) => e.id));
+      setAssignedGateEvents(accessible.filter((e) => !ownedIds.has(e.id)));
     } catch (err: unknown) {
       setErrorMessage(
         err instanceof Error ? err.message : "Failed to load events.",
@@ -91,9 +104,14 @@ export default function CreatorDashboard() {
         setCurrentUser(user.email);
         setCheckingAuth(false);
 
-        const data = await getCreatorEventsAction();
+        const [owned, accessible] = await Promise.all([
+          getCreatorEventsAction(),
+          getGateAccessibleEvents().catch(() => [] as EventResponse[]),
+        ]);
         if (active) {
-          setEvents(data);
+          setEvents(owned);
+          const ownedIds = new Set(owned.map((e) => e.id));
+          setAssignedGateEvents(accessible.filter((e) => !ownedIds.has(e.id)));
         }
       } catch (err: unknown) {
         if (!active) return;
@@ -499,6 +517,23 @@ export default function CreatorDashboard() {
 
                 {/* Action Buttons */}
                 <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  <Link
+                    href={`/dashboard/gate?eventId=${evt.id}`}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-full bg-[#1D1B18] hover:bg-[#0038C4] text-white transition-colors"
+                  >
+                    <QrCodeIcon className="w-3.5 h-3.5" />
+                    <span>Gate Check-In</span>
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={() => setGuardsEvent(evt)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full border border-[#A7F3D0] bg-[#ECFDF5] text-[#047857] hover:bg-[#D1FAE5] transition-colors"
+                  >
+                    <ShieldCheckIcon className="w-3.5 h-3.5" />
+                    <span>Guards</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => handleOpenEdit(evt)}
@@ -552,6 +587,52 @@ export default function CreatorDashboard() {
         </div>
       )}
 
+      {/* Assigned Gate Guard Duties */}
+      {assignedGateEvents.length > 0 && (
+        <section className="space-y-4 pt-4 border-t border-[#EAE5DE]">
+          <div>
+            <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#047857]">
+              Event Guard Access
+            </span>
+            <h2 className="font-display-serif text-3xl text-[#1D1B18] mt-1">
+              Assigned Gate Check-In Duties
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {assignedGateEvents.map((evt) => (
+              <div
+                key={evt.id}
+                className="bg-white rounded-3xl border border-[#EAE5DE] p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <EventStatusBadge status={evt.status} />
+                    <span className="font-mono text-[11px] text-[#747687]">
+                      Host: {evt.creatorEmail}
+                    </span>
+                  </div>
+                  <h3 className="font-display-serif text-2xl text-[#1D1B18] truncate">
+                    {evt.title}
+                  </h3>
+                  <p className="font-mono text-xs text-[#444655] truncate">
+                    {evt.location}
+                  </p>
+                </div>
+
+                <Link
+                  href={`/dashboard/gate?eventId=${evt.id}`}
+                  className="shrink-0 inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full bg-[#1D1B18] hover:bg-[#0038C4] text-white text-xs font-bold transition-colors"
+                >
+                  <QrCodeIcon className="w-3.5 h-3.5" />
+                  <span>Launch Gate Check-In</span>
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {editingEvent && (
         <EditEventModal
           event={editingEvent}
@@ -561,6 +642,14 @@ export default function CreatorDashboard() {
           onChange={setEditFormData}
           onClose={() => setEditingEvent(null)}
           onSave={handleSaveEdit}
+        />
+      )}
+
+      {guardsEvent && (
+        <EventGuardsModal
+          eventId={guardsEvent.id}
+          eventTitle={guardsEvent.title}
+          onClose={() => setGuardsEvent(null)}
         />
       )}
     </div>

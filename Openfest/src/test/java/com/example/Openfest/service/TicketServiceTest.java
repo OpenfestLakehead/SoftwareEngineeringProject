@@ -1,5 +1,6 @@
 package com.example.Openfest.service;
 
+import com.example.Openfest.dto.GateCheckInResponse;
 import com.example.Openfest.dto.TicketResponse;
 import com.example.Openfest.entity.AgeRestriction;
 import com.example.Openfest.entity.Event;
@@ -8,6 +9,7 @@ import com.example.Openfest.entity.Rsvp;
 import com.example.Openfest.entity.Ticket;
 import com.example.Openfest.entity.TicketStatus;
 import com.example.Openfest.entity.User;
+import com.example.Openfest.repository.EventGuardRepository;
 import com.example.Openfest.repository.EventRepository;
 import com.example.Openfest.repository.RsvpRepository;
 import com.example.Openfest.repository.TicketRepository;
@@ -318,5 +320,140 @@ class TicketServiceTest {
         );
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
         verify(ticketRepository, never()).save(any(Ticket.class));
+    }
+
+    @Test
+    void checkInTicket_CreatorValidTicket_MarksCheckedIn() {
+        User creator = createTestUser(1L, "creator@openfest.com");
+        User attendee = createTestUser(2L, "attendee@openfest.com");
+        Event event = createTestEvent(10L, creator, "Twilight Jazz", EventStatus.PUBLISHED);
+        Ticket ticket = new Ticket("OF-GATE-2345", event, attendee);
+
+        when(userRepository.findByEmail("creator@openfest.com")).thenReturn(Optional.of(creator));
+        when(eventRepository.findById(10L)).thenReturn(Optional.of(event));
+        when(ticketRepository.findByTicketCodeForUpdate("OF-GATE-2345")).thenReturn(Optional.of(ticket));
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        GateCheckInResponse response = ticketService.checkInTicket(10L, "of-gate-2345", "creator@openfest.com");
+
+        assertEquals(GateCheckInResponse.OUTCOME_CHECKED_IN, response.getOutcome());
+        assertNotNull(response.getTicket());
+        assertEquals(TicketStatus.CHECKED_IN, response.getTicket().getStatus());
+        assertNotNull(response.getTicket().getCheckedInAt());
+    }
+
+    @Test
+    void checkInTicket_AssignedGuardValidTicket_MarksCheckedIn() {
+        EventGuardRepository guardRepository = mock(EventGuardRepository.class);
+        ticketService.setEventGuardRepository(guardRepository);
+
+        User creator = createTestUser(1L, "creator@openfest.com");
+        User guard = createTestUser(3L, "guard@openfest.com");
+        User attendee = createTestUser(2L, "attendee@openfest.com");
+        Event event = createTestEvent(10L, creator, "Twilight Jazz", EventStatus.PUBLISHED);
+        Ticket ticket = new Ticket("OF-GRD1-2345", event, attendee);
+
+        when(userRepository.findByEmail("guard@openfest.com")).thenReturn(Optional.of(guard));
+        when(eventRepository.findById(10L)).thenReturn(Optional.of(event));
+        when(guardRepository.existsByEventIdAndGuardEmailIgnoreCase(10L, "guard@openfest.com")).thenReturn(true);
+        when(ticketRepository.findByTicketCodeForUpdate("OF-GRD1-2345")).thenReturn(Optional.of(ticket));
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        GateCheckInResponse response = ticketService.checkInTicket(10L, "OF-GRD1-2345", "guard@openfest.com");
+
+        assertEquals(GateCheckInResponse.OUTCOME_CHECKED_IN, response.getOutcome());
+        assertEquals(TicketStatus.CHECKED_IN, response.getTicket().getStatus());
+    }
+
+    @Test
+    void checkInTicket_RandomOrUnknownCode_ReturnsInvalidTicket() {
+        User creator = createTestUser(1L, "creator@openfest.com");
+        Event event = createTestEvent(10L, creator, "Twilight Jazz", EventStatus.PUBLISHED);
+
+        when(userRepository.findByEmail("creator@openfest.com")).thenReturn(Optional.of(creator));
+        when(eventRepository.findById(10L)).thenReturn(Optional.of(event));
+        when(ticketRepository.findByTicketCodeForUpdate("RANDOM-QR-DATA")).thenReturn(Optional.empty());
+
+        GateCheckInResponse response = ticketService.checkInTicket(10L, "random-qr-data", "creator@openfest.com");
+
+        assertEquals(GateCheckInResponse.OUTCOME_INVALID_TICKET, response.getOutcome());
+        assertEquals("Invalid ticket", response.getMessage());
+        assertNull(response.getTicket());
+        verify(ticketRepository, never()).save(any());
+    }
+
+    @Test
+    void checkInTicket_TicketBelongsToDifferentEvent_ReturnsInvalidTicket() {
+        User creator = createTestUser(1L, "creator@openfest.com");
+        User attendee = createTestUser(2L, "attendee@openfest.com");
+        Event selectedEvent = createTestEvent(10L, creator, "Event A", EventStatus.PUBLISHED);
+        Event otherEvent = createTestEvent(20L, creator, "Event B", EventStatus.PUBLISHED);
+        Ticket otherTicket = new Ticket("OF-OTHR-2345", otherEvent, attendee);
+
+        when(userRepository.findByEmail("creator@openfest.com")).thenReturn(Optional.of(creator));
+        when(eventRepository.findById(10L)).thenReturn(Optional.of(selectedEvent));
+        when(ticketRepository.findByTicketCodeForUpdate("OF-OTHR-2345")).thenReturn(Optional.of(otherTicket));
+
+        GateCheckInResponse response = ticketService.checkInTicket(10L, "OF-OTHR-2345", "creator@openfest.com");
+
+        assertEquals(GateCheckInResponse.OUTCOME_INVALID_TICKET, response.getOutcome());
+        assertEquals("Invalid ticket", response.getMessage());
+        verify(ticketRepository, never()).save(any());
+    }
+
+    @Test
+    void checkInTicket_AlreadyCheckedIn_ReturnsAlreadyCheckedInWarning() {
+        User creator = createTestUser(1L, "creator@openfest.com");
+        User attendee = createTestUser(2L, "attendee@openfest.com");
+        Event event = createTestEvent(10L, creator, "Twilight Jazz", EventStatus.PUBLISHED);
+        Ticket ticket = new Ticket("OF-USED-2345", event, attendee);
+        ticket.markCheckedIn();
+
+        when(userRepository.findByEmail("creator@openfest.com")).thenReturn(Optional.of(creator));
+        when(eventRepository.findById(10L)).thenReturn(Optional.of(event));
+        when(ticketRepository.findByTicketCodeForUpdate("OF-USED-2345")).thenReturn(Optional.of(ticket));
+
+        GateCheckInResponse response = ticketService.checkInTicket(10L, "OF-USED-2345", "creator@openfest.com");
+
+        assertEquals(GateCheckInResponse.OUTCOME_ALREADY_CHECKED_IN, response.getOutcome());
+        verify(ticketRepository, never()).save(any());
+    }
+
+    @Test
+    void checkInTicket_CancelledTicket_ReturnsCancelledOutcome() {
+        User creator = createTestUser(1L, "creator@openfest.com");
+        User attendee = createTestUser(2L, "attendee@openfest.com");
+        Event event = createTestEvent(10L, creator, "Twilight Jazz", EventStatus.PUBLISHED);
+        Ticket ticket = new Ticket("OF-VOID-2345", event, attendee);
+        ticket.markCancelled();
+
+        when(userRepository.findByEmail("creator@openfest.com")).thenReturn(Optional.of(creator));
+        when(eventRepository.findById(10L)).thenReturn(Optional.of(event));
+        when(ticketRepository.findByTicketCodeForUpdate("OF-VOID-2345")).thenReturn(Optional.of(ticket));
+
+        GateCheckInResponse response = ticketService.checkInTicket(10L, "OF-VOID-2345", "creator@openfest.com");
+
+        assertEquals(GateCheckInResponse.OUTCOME_CANCELLED, response.getOutcome());
+        verify(ticketRepository, never()).save(any());
+    }
+
+    @Test
+    void checkInTicket_UnauthorizedUser_ThrowsForbidden() {
+        EventGuardRepository guardRepository = mock(EventGuardRepository.class);
+        ticketService.setEventGuardRepository(guardRepository);
+
+        User creator = createTestUser(1L, "creator@openfest.com");
+        User outsider = createTestUser(9L, "outsider@openfest.com");
+        Event event = createTestEvent(10L, creator, "Twilight Jazz", EventStatus.PUBLISHED);
+
+        when(userRepository.findByEmail("outsider@openfest.com")).thenReturn(Optional.of(outsider));
+        when(eventRepository.findById(10L)).thenReturn(Optional.of(event));
+        when(guardRepository.existsByEventIdAndGuardEmailIgnoreCase(10L, "outsider@openfest.com")).thenReturn(false);
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> ticketService.checkInTicket(10L, "OF-GATE-2345", "outsider@openfest.com")
+        );
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
     }
 }
