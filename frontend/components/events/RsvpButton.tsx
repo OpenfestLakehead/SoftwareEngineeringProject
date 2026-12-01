@@ -1,12 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { getCurrentUser } from "@/lib/api";
 import { createRsvp } from "@/lib/api/rsvps";
 import {
+  getMyTickets,
   issueTicketForEvent,
   UnauthorizedTicketAccessError,
 } from "@/lib/api/tickets";
+import { buildLoginHref } from "@/lib/helpers/navigation";
+import { AUTH_CHANGED_EVENT } from "@/components/layout/Navbar";
 import {
   AlertCircleIcon,
   ArrowRightIcon,
@@ -15,12 +19,61 @@ import {
 
 type RsvpButtonProps = {
   eventId: number;
+  creatorEmail?: string | null;
 };
 
-export default function RsvpButton({ eventId }: RsvpButtonProps) {
+export default function RsvpButton({ eventId, creatorEmail }: RsvpButtonProps) {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [isCreator, setIsCreator] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function syncState() {
+      try {
+        const user = await getCurrentUser();
+        if (!active) return;
+
+        if (!user) {
+          setIsCreator(false);
+          setSuccess(false);
+          return;
+        }
+
+        const hosting =
+          Boolean(creatorEmail) &&
+          user.email.toLowerCase() === creatorEmail!.toLowerCase();
+        setIsCreator(hosting);
+
+        if (hosting) {
+          return;
+        }
+
+        const tickets = await getMyTickets();
+        if (!active) return;
+        const hasPass = tickets.some(
+          (t) =>
+            t.eventId === eventId &&
+            (t.status === "ACTIVE" || t.status === "CHECKED_IN"),
+        );
+        setSuccess(hasPass);
+      } catch {
+        // Ignore transient checks when browsing unauthenticated
+      }
+    }
+
+    void syncState();
+    const onAuthChange = () => {
+      void syncState();
+    };
+    window.addEventListener(AUTH_CHANGED_EVENT, onAuthChange);
+    return () => {
+      active = false;
+      window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChange);
+    };
+  }, [eventId, creatorEmail]);
 
   async function handleRsvp() {
     setLoading(true);
@@ -41,7 +94,31 @@ export default function RsvpButton({ eventId }: RsvpButtonProps) {
     }
   }
 
+  if (isCreator) {
+    return (
+      <div
+        role="status"
+        className="rounded-2xl border border-[#EAE5DE] bg-[#F9F2ED] p-4 text-xs text-[#444655] space-y-2.5"
+      >
+        <p className="font-semibold text-[#1D1B18]">
+          You are hosting this gathering.
+        </p>
+        <p>
+          Event organizers cannot reserve attendee passes for their own events.
+        </p>
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#1D1B18] hover:bg-[#0038C4] text-white font-semibold transition-colors"
+        >
+          <span>Manage in Dashboard</span>
+          <ArrowRightIcon className="w-3.5 h-3.5" />
+        </Link>
+      </div>
+    );
+  }
+
   const needsSignIn = error.toLowerCase().includes("sign in");
+  const loginHref = buildLoginHref(`/events/${eventId}`);
 
   return (
     <div className="space-y-3">
@@ -99,7 +176,7 @@ export default function RsvpButton({ eventId }: RsvpButtonProps) {
           </div>
           {needsSignIn && (
             <Link
-              href="/login"
+              href={loginHref}
               className="inline-flex items-center gap-1 font-bold text-[#1D1B18] underline hover:text-[#0038C4]"
             >
               <span>Sign in to reserve your pass</span>

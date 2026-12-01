@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 public class CreateEventRequest {
 
@@ -37,6 +38,11 @@ public class CreateEventRequest {
 
     @NotNull(message = "Event status is required (DRAFT or PUBLISHED)")
     private EventStatus status;
+
+    @NotNull(message = "Event start date and time is required")
+    private LocalDateTime startTime;
+
+    private String imageUrl;
 
     public CreateEventRequest() {
     }
@@ -116,5 +122,21 @@ public class CreateEventRequest {
 
     public void setStatus(EventStatus status) {
         this.status = status;
+    }
+
+    public LocalDateTime getStartTime() {
+        return startTime;
+    }
+
+    public void setStartTime(LocalDateTime startTime) {
+        this.startTime = startTime;
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
     }
 }

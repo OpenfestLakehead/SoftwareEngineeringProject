@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getEventRsvps, type Reservation } from "@/lib/api/rsvps";
 import type { TicketStatus } from "@/lib/api/tickets";
 import { formatTicketRef } from "@/lib/helpers/events";
@@ -22,7 +22,7 @@ export default function EventAttendees({
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
 
-  async function loadAttendees() {
+  const loadAttendees = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -33,7 +33,22 @@ export default function EventAttendees({
     } finally {
       setLoading(false);
     }
-  }
+  }, [eventId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleRefresh = () => {
+      if (document.visibilityState === "visible") {
+        void loadAttendees();
+      }
+    };
+    window.addEventListener("focus", handleRefresh);
+    document.addEventListener("visibilitychange", handleRefresh);
+    return () => {
+      window.removeEventListener("focus", handleRefresh);
+      document.removeEventListener("visibilitychange", handleRefresh);
+    };
+  }, [isOpen, loadAttendees]);
 
   async function handleToggle() {
     if (isOpen) {

@@ -7,8 +7,12 @@ import com.example.Openfest.entity.AgeRestriction;
 import com.example.Openfest.entity.Event;
 import com.example.Openfest.entity.EventStatus;
 import com.example.Openfest.entity.User;
+import com.example.Openfest.repository.EventGuardRepository;
 import com.example.Openfest.repository.EventRepository;
+import com.example.Openfest.repository.RsvpRepository;
+import com.example.Openfest.repository.TicketRepository;
 import com.example.Openfest.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -16,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -26,6 +31,10 @@ public class EventService {
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private TicketRepository ticketRepository;
+    private RsvpRepository rsvpRepository;
+    private EventGuardRepository eventGuardRepository;
+    private ImageStorageService imageStorageService;
 
     public EventService(EventRepository eventRepository,
                         UserRepository userRepository,
@@ -35,9 +44,41 @@ public class EventService {
         this.passwordEncoder = passwordEncoder;
     }
 
+    @Autowired(required = false)
+    public void setTicketRepository(TicketRepository ticketRepository) {
+        this.ticketRepository = ticketRepository;
+    }
+
+    @Autowired(required = false)
+    public void setRsvpRepository(RsvpRepository rsvpRepository) {
+        this.rsvpRepository = rsvpRepository;
+    }
+
+    @Autowired(required = false)
+    public void setEventGuardRepository(EventGuardRepository eventGuardRepository) {
+        this.eventGuardRepository = eventGuardRepository;
+    }
+
+    @Autowired(required = false)
+    public void setImageStorageService(ImageStorageService imageStorageService) {
+        this.imageStorageService = imageStorageService;
+    }
+
     @Transactional
     public EventResponse createEvent(CreateEventRequest request, String authenticatedEmail) {
         User creator = resolveCreator(authenticatedEmail);
+
+        if (request.getStartTime() != null
+                && request.getStartTime().isBefore(LocalDateTime.now().minusMinutes(5))) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Event start date and time must be in the future"
+            );
+        }
+
+        if (!ImageStorageService.isValidImageUrl(request.getImageUrl())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid event cover image URL");
+        }
 
         // Ensure status is either DRAFT or PUBLISHED
         EventStatus status = request.getStatus();
@@ -56,6 +97,9 @@ public class EventService {
                 request.getPrice(),
                 status
         );
+        event.setStartTime(request.getStartTime());
+        String normalizedImageUrl = normalizeOptionalImageUrl(request.getImageUrl());
+        event.setImageUrl(normalizedImageUrl);
 
         Event savedEvent = eventRepository.save(event);
         return EventResponse.fromEntity(savedEvent);
@@ -159,9 +203,59 @@ public class EventService {
         if (request.getStatus() != null) {
             event.setStatus(request.getStatus());
         }
+        if (request.getStartTime() != null) {
+            event.setStartTime(request.getStartTime());
+        }
+        if (request.getImageUrl() != null) {
+            if (!ImageStorageService.isValidImageUrl(request.getImageUrl())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid event cover image URL");
+            }
+            String nextImageUrl = normalizeOptionalImageUrl(request.getImageUrl());
+            String previousImageUrl = event.getImageUrl();
+            if (previousImageUrl != null && !previousImageUrl.equals(nextImageUrl) && imageStorageService != null) {
+                imageStorageService.deleteEventImageByUrl(previousImageUrl);
+            }
+            event.setImageUrl(nextImageUrl);
+        }
 
         Event updated = eventRepository.save(event);
         return EventResponse.fromEntity(updated);
+    }
+
+    @Transactional
+    public void deleteEvent(Long eventId, String authenticatedEmail) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+
+        User creator = resolveCreator(authenticatedEmail);
+        if (event.getCreator() == null || !event.getCreator().getId().equals(creator.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have permission to delete this event");
+        }
+
+        if (eventGuardRepository != null) {
+            eventGuardRepository.deleteByEventId(eventId);
+        }
+        if (ticketRepository != null) {
+            ticketRepository.deleteByEventId(eventId);
+        }
+        if (rsvpRepository != null) {
+            rsvpRepository.deleteByEventId(eventId);
+        }
+
+        String oldImageUrl = event.getImageUrl();
+        eventRepository.delete(event);
+
+        if (imageStorageService != null && oldImageUrl != null) {
+            imageStorageService.deleteEventImageByUrl(oldImageUrl);
+        }
+    }
+
+    private static String normalizeOptionalImageUrl(String imageUrl) {
+        if (imageUrl == null) {
+            return null;
+        }
+        String trimmed = imageUrl.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     @Transactional

@@ -1,6 +1,10 @@
 import Link from "next/link";
 import type { EventResponse } from "@/lib/api/events";
-import { formatAgeRestriction, formatEventPrice } from "@/lib/helpers/events";
+import {
+  formatAgeRestriction,
+  formatEventPrice,
+  formatEventStartTime,
+} from "@/lib/helpers/events";
 import EventCoverArt from "@/components/ui/EventCoverArt";
 import {
   ArrowRightIcon,
@@ -32,6 +36,7 @@ export default function EventCard({ event, filterQuery }: EventCardProps) {
             eventId={event.id}
             title={event.title}
             city={event.city}
+            imageUrl={event.imageUrl}
             className="w-full h-full group-hover:scale-105 transition-transform duration-500 ease-out"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
@@ -45,9 +50,7 @@ export default function EventCard({ event, filterQuery }: EventCardProps) {
           <div className="absolute bottom-3.5 left-4 right-4 flex items-center justify-between text-white">
             <div className="flex items-center gap-1.5 font-mono text-[11px] drop-shadow-sm">
               <CalendarIcon className="w-3.5 h-3.5" />
-              <span>
-                Listed {new Date(event.createdAt).toLocaleDateString()}
-              </span>
+              <span>{formatEventStartTime(event.startTime)}</span>
             </div>
           </div>
         </Link>

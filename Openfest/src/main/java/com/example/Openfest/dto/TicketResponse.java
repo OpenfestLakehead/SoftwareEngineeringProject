@@ -22,6 +22,7 @@ public class TicketResponse {
     private String eventLocation;
     private EventStatus eventStatus;
     private LocalDateTime eventCreatedAt;
+    private LocalDateTime eventStartTime;
 
     public TicketResponse() {
     }
@@ -46,6 +47,7 @@ public class TicketResponse {
             response.eventLocation = event.getLocation();
             response.eventStatus = event.getStatus();
             response.eventCreatedAt = event.getCreatedAt();
+            response.eventStartTime = event.getStartTime();
         }
 
         return response;
@@ -97,5 +99,9 @@ public class TicketResponse {
 
     public LocalDateTime getEventCreatedAt() {
         return eventCreatedAt;
+    }
+
+    public LocalDateTime getEventStartTime() {
+        return eventStartTime;
     }
 }

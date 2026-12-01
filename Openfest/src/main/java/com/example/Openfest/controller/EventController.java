@@ -83,4 +83,14 @@ public class EventController {
         EventResponse updated = eventService.updateEventStatus(id, request.getStatus(), authenticatedEmail);
         return ResponseEntity.ok(updated);
     }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteEvent(
+            @PathVariable Long id,
+            Authentication authentication) {
+
+        String authenticatedEmail = authentication != null ? authentication.getName() : null;
+        eventService.deleteEvent(id, authenticatedEmail);
+        return ResponseEntity.noContent().build();
+    }
 }

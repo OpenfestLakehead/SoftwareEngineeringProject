@@ -1,9 +1,14 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { getCurrentUser, login, register } from "@/lib/api";
+import {
+  buildLoginHref,
+  buildRegisterHref,
+  sanitizeRedirectPath,
+} from "@/lib/helpers/navigation";
 import { notifyAuthChanged } from "@/components/layout/Navbar";
 import {
   AlertCircleIcon,
@@ -19,23 +24,72 @@ interface AuthCardProps {
   mode: "login" | "register";
 }
 
+interface AuthCardInnerProps {
+  mode: "login" | "register";
+  initialEmail: string;
+  safeNext: string;
+  registeredBanner: boolean;
+}
+
 export default function AuthCard({ mode }: AuthCardProps) {
+  const searchParams = useSearchParams();
+  const isRegister = mode === "register";
+  const initialEmail = !isRegister ? (searchParams.get("email") ?? "") : "";
+  const safeNext = sanitizeRedirectPath(searchParams.get("next"), "");
+  const registeredBanner = !isRegister && searchParams.get("registered") === "1";
+
+  return (
+    <AuthCardInner
+      key={`${mode}-${initialEmail}`}
+      mode={mode}
+      initialEmail={initialEmail}
+      safeNext={safeNext}
+      registeredBanner={registeredBanner}
+    />
+  );
+}
+
+function AuthCardInner({
+  mode,
+  initialEmail,
+  safeNext,
+  registeredBanner,
+}: AuthCardInnerProps) {
   const router = useRouter();
   const isRegister = mode === "register";
 
-  const [email, setEmail] = useState("");
+  const redirectTarget = safeNext || "/dashboard";
+  const loginHref = buildLoginHref(safeNext);
+  const registerHref = buildRegisterHref(safeNext);
+
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getCurrentUser()
+      .then((user) => {
+        if (active && user) {
+          router.replace(redirectTarget);
+        }
+      })
+      .catch(() => {
+        // Not signed in
+      });
+    return () => {
+      active = false;
+    };
+  }, [router, redirectTarget]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
-    setSuccessMessage("");
+    const formElement = e.currentTarget;
 
     if (isRegister && password !== confirmPassword) {
       setError("Passwords do not match. Please verify and try again.");
@@ -43,24 +97,30 @@ export default function AuthCard({ mode }: AuthCardProps) {
     }
 
     setLoading(true);
+    const trimmedEmail = email.trim();
 
     try {
       if (isRegister) {
-        const created = await register(email.trim(), password);
-        setSuccessMessage(
-          `Account created successfully (ID: ${created.id}). You can now sign in with your credentials.`,
-        );
+        await register(trimmedEmail, password);
+        formElement.reset();
         setEmail("");
         setPassword("");
         setConfirmPassword("");
+        const params = new URLSearchParams();
+        params.set("email", trimmedEmail);
+        params.set("registered", "1");
+        if (safeNext) {
+          params.set("next", safeNext);
+        }
+        router.replace(`/login?${params.toString()}`);
       } else {
-        await login(email.trim(), password);
+        await login(trimmedEmail, password);
         const user = await getCurrentUser();
         if (!user) {
           throw new Error("Login succeeded, but no active session was found.");
         }
         notifyAuthChanged();
-        router.push("/dashboard");
+        router.push(redirectTarget);
         router.refresh();
       }
     } catch (err) {
@@ -114,7 +174,7 @@ export default function AuthCard({ mode }: AuthCardProps) {
           {/* Segmented Mode Switcher */}
           <div className="bg-[#F9F2ED] p-1 rounded-full flex items-center justify-between mb-6 border border-[#E7E1DC]">
             <Link
-              href="/login"
+              href={loginHref}
               className={`w-1/2 py-2 rounded-full text-xs font-bold text-center transition-all ${
                 !isRegister
                   ? "bg-[#1D1B18] text-white shadow-sm"
@@ -124,7 +184,7 @@ export default function AuthCard({ mode }: AuthCardProps) {
               Sign In
             </Link>
             <Link
-              href="/register"
+              href={registerHref}
               className={`w-1/2 py-2 rounded-full text-xs font-bold text-center transition-all ${
                 isRegister
                   ? "bg-[#1D1B18] text-white shadow-sm"
@@ -242,32 +302,27 @@ export default function AuthCard({ mode }: AuthCardProps) {
               </div>
             )}
 
+            {registeredBanner && !error && (
+              <div
+                role="status"
+                className="flex items-start gap-2.5 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs text-[#047857]"
+              >
+                <CheckCircleIcon className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  Account created! Enter your password below to sign in
+                  {safeNext ? " and continue." : "."}
+                </span>
+              </div>
+            )}
+
             {error && (
               <div
+                id="auth-form-error"
                 role="alert"
                 className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs text-[#B91C1C]"
               >
                 <AlertCircleIcon className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{error}</span>
-              </div>
-            )}
-
-            {successMessage && (
-              <div
-                role="status"
-                className="space-y-3 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs text-[#047857]"
-              >
-                <div className="flex items-start gap-2.5">
-                  <CheckCircleIcon className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{successMessage}</span>
-                </div>
-                <Link
-                  href="/login"
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#047857] text-white font-semibold text-xs hover:bg-[#005539] transition-colors"
-                >
-                  <span>Continue to Sign In</span>
-                  <ArrowRightIcon className="w-3.5 h-3.5" />
-                </Link>
               </div>
             )}
 
@@ -296,7 +351,7 @@ export default function AuthCard({ mode }: AuthCardProps) {
                 <>
                   Already have an account?{" "}
                   <Link
-                    href="/login"
+                    href={loginHref}
                     className="text-[#1D1B18] font-bold hover:text-[#0038C4] underline ml-1 transition-colors"
                   >
                     Sign In
@@ -306,7 +361,7 @@ export default function AuthCard({ mode }: AuthCardProps) {
                 <>
                   New to OpenFest?{" "}
                   <Link
-                    href="/register"
+                    href={registerHref}
                     className="text-[#1D1B18] font-bold hover:text-[#0038C4] underline ml-1 transition-colors"
                   >
                     Create an account

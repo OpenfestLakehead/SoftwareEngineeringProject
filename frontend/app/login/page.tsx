@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import AuthCard from "@/components/auth/AuthCard";
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function LoginPage() {
-  return <AuthCard mode="login" />;
+  return (
+    <Suspense fallback={null}>
+      <AuthCard key="login" mode="login" />
+    </Suspense>
+  );
 }

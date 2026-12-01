@@ -19,4 +19,6 @@ public interface EventGuardRepository extends JpaRepository<EventGuard, Long> {
 
     @EntityGraph(attributePaths = {"event", "event.creator"})
     List<EventGuard> findByGuardEmailIgnoreCaseOrderByAssignedAtDesc(String guardEmail);
+
+    void deleteByEventId(Long eventId);
 }

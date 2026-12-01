@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { getTicketByCode, type TicketResponse } from "@/lib/api/tickets";
-import { buildGoogleMapsUrl } from "@/lib/helpers/events";
+import { buildGoogleMapsUrl, formatEventStartTime } from "@/lib/helpers/events";
 import {
   AlertCircleIcon,
   ArrowUpRightIcon,
@@ -143,6 +143,11 @@ export default function EntryPassModal({
             >
               {ticket.eventTitle}
             </h2>
+            {ticket.eventStartTime && (
+              <p className="text-xs font-mono font-semibold text-[#0038C4]">
+                Starts {formatEventStartTime(ticket.eventStartTime)}
+              </p>
+            )}
             <p className="text-xs font-mono text-[#747687]">
               Issued{" "}
               {new Date(ticket.issuedAt).toLocaleDateString(undefined, {
@@ -239,7 +244,7 @@ export default function EntryPassModal({
             {ticket.status === "ACTIVE" && (
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#ECFDF5] text-[#047857] text-[11px] font-mono font-semibold border border-[#A7F3D0]">
                 <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
-                <span>Live Sync Active</span>
+                <span>Ticket Active</span>
               </div>
             )}
 

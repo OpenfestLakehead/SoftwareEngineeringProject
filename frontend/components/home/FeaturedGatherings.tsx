@@ -1,8 +1,12 @@
 import Link from "next/link";
 import { getPublishedEvents, type EventResponse } from "@/lib/api/events";
-import { formatAgeRestriction, formatEventPrice } from "@/lib/helpers/events";
+import {
+  formatAgeRestriction,
+  formatEventPrice,
+  formatEventStartTime,
+} from "@/lib/helpers/events";
 import EventCoverArt from "@/components/ui/EventCoverArt";
-import { ArrowRightIcon, MapPinIcon } from "@/components/ui/Icons";
+import { ArrowRightIcon, CalendarIcon, MapPinIcon } from "@/components/ui/Icons";
 
 export default async function FeaturedGatherings() {
   let events: EventResponse[] = [];
@@ -91,6 +95,7 @@ export default async function FeaturedGatherings() {
                       eventId={evt.id}
                       title={evt.title}
                       city={evt.city}
+                      imageUrl={evt.imageUrl}
                       className="w-full h-full group-hover:scale-105 transition-transform duration-500"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
@@ -117,6 +122,10 @@ export default async function FeaturedGatherings() {
                       <h3 className="font-display-serif text-2xl text-[#1D1B18] mt-1.5 group-hover:text-[#0038C4] transition-colors font-normal leading-snug line-clamp-2">
                         {evt.title}
                       </h3>
+                      <p className="mt-2 inline-flex items-center gap-1.5 font-mono text-[11px] text-[#444655]">
+                        <CalendarIcon className="w-3.5 h-3.5 text-[#0038C4] shrink-0" />
+                        <span>{formatEventStartTime(evt.startTime)}</span>
+                      </p>
                     </div>
 
                     <div className="flex items-center justify-between pt-3 border-t border-[#F3EDE7]">

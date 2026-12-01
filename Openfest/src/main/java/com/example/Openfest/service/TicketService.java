@@ -189,6 +189,37 @@ public class TicketService {
     }
 
     @Transactional
+    public void deleteMyTicket(String ticketCode, String authenticatedEmail) {
+        User attendee = requireAuthenticatedUser(authenticatedEmail);
+
+        if (ticketCode == null || ticketCode.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ticket code is required");
+        }
+
+        String normalizedCode = ticketCode.trim().toUpperCase(Locale.ROOT);
+        Ticket ticket = ticketRepository.findByTicketCode(normalizedCode)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found"));
+
+        if (ticket.getAttendee() == null || !ticket.getAttendee().getId().equals(attendee.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have permission to delete this ticket");
+        }
+
+        if (ticket.getStatus() == TicketStatus.CHECKED_IN) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Checked-in tickets cannot be deleted"
+            );
+        }
+
+        Long eventId = ticket.getEvent() != null ? ticket.getEvent().getId() : null;
+        if (rsvpRepository != null && eventId != null) {
+            rsvpRepository.deleteByEventIdAndUserId(eventId, attendee.getId());
+        }
+
+        ticketRepository.delete(ticket);
+    }
+
+    @Transactional
     public List<TicketResponse> getEventTicketsForGate(Long eventId, String authenticatedEmail) {
         User staff = requireAuthenticatedUser(authenticatedEmail);
         Event event = eventRepository.findById(eventId)

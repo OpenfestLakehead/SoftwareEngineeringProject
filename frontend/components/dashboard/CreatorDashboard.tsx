@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getCurrentUser } from "@/lib/api";
 import {
+  deleteEventAction,
   getCreatorEventsAction,
   updateEventAction,
   updateEventStatusAction,
@@ -13,12 +14,20 @@ import {
   type UpdateEventPayload,
 } from "@/lib/api/events";
 import {
+  EVENT_SORT_OPTIONS,
   buildGoogleMapsUrl,
+  combineDateAndTime,
   formatAgeRestriction,
   formatEventPrice,
+  formatEventStartTime,
+  sortEventsList,
+  toDateTimeInputs,
+  type EventSortOption,
 } from "@/lib/helpers/events";
+import { buildLoginHref } from "@/lib/helpers/navigation";
 import { getGateAccessibleEvents } from "@/lib/api/gate";
 import { EventStatusBadge } from "@/components/ui/StatusBadge";
+import PaginationBar from "@/components/ui/PaginationBar";
 import EventAttendees from "@/components/dashboard/EventAttendees";
 import EditEventModal from "@/components/dashboard/EditEventModal";
 import EventGuardsModal from "@/components/gate/EventGuardsModal";
@@ -27,6 +36,7 @@ import {
   ArrowUpRightIcon,
   CalendarIcon,
   CheckCircleIcon,
+  ClockIcon,
   EditIcon,
   MapPinIcon,
   PlusIcon,
@@ -35,6 +45,7 @@ import {
   SearchIcon,
   ShieldCheckIcon,
   TicketIcon,
+  TrashIcon,
 } from "@/components/ui/Icons";
 
 export default function CreatorDashboard() {
@@ -50,8 +61,15 @@ export default function CreatorDashboard() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
+  const [sortBy, setSortBy] = useState<EventSortOption>("newest");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const [editingEvent, setEditingEvent] = useState<EventResponse | null>(null);
+  const [editStartDate, setEditStartDate] = useState("");
+  const [editStartTime, setEditStartTime] = useState("");
   const [guardsEvent, setGuardsEvent] = useState<EventResponse | null>(null);
   const [assignedGateEvents, setAssignedGateEvents] = useState<EventResponse[]>(
     [],
@@ -64,6 +82,8 @@ export default function CreatorDashboard() {
     ageRestriction: "ALL_AGES",
     price: 0,
     status: "DRAFT",
+    startTime: null,
+    imageUrl: null,
   });
   const [editErrors, setEditErrors] = useState<Record<string, string>>({});
   const [isUpdating, setIsUpdating] = useState(false);
@@ -98,7 +118,7 @@ export default function CreatorDashboard() {
         if (!active) return;
 
         if (!user) {
-          router.replace("/login");
+          router.replace(buildLoginHref("/dashboard"));
           return;
         }
         setCurrentUser(user.email);
@@ -116,7 +136,7 @@ export default function CreatorDashboard() {
       } catch (err: unknown) {
         if (!active) return;
         if (!currentUser) {
-          router.replace("/login");
+          router.replace(buildLoginHref("/dashboard"));
         } else {
           setErrorMessage(
             err instanceof Error ? err.message : "Failed to load events.",
@@ -165,6 +185,9 @@ export default function CreatorDashboard() {
   };
 
   const handleOpenEdit = (event: EventResponse) => {
+    const parts = toDateTimeInputs(event.startTime);
+    setEditStartDate(parts.date);
+    setEditStartTime(parts.time);
     setEditingEvent(event);
     setEditFormData({
       title: event.title,
@@ -174,8 +197,28 @@ export default function CreatorDashboard() {
       ageRestriction: event.ageRestriction,
       price: event.price,
       status: event.status,
+      startTime: event.startTime,
+      imageUrl: event.imageUrl ?? "",
     });
     setEditErrors({});
+  };
+
+  const handleDeleteEvent = async (event: EventResponse) => {
+    setDeletingId(event.id);
+    setErrorMessage(null);
+    try {
+      await deleteEventAction(event.id);
+      setEvents((prev) => prev.filter((e) => e.id !== event.id));
+      setAssignedGateEvents((prev) => prev.filter((e) => e.id !== event.id));
+      setConfirmDeleteId(null);
+      showNotification(`Event "${event.title}" has been permanently deleted.`);
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Failed to delete event.",
+      );
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const validateEdit = (): boolean => {
@@ -194,6 +237,11 @@ export default function CreatorDashboard() {
     if (editFormData.price === undefined || editFormData.price < 0) {
       errors.price = "Price must be 0.00 or higher.";
     }
+    const hasDate = editStartDate.trim().length > 0;
+    const hasTime = editStartTime.trim().length > 0;
+    if ((hasDate && !hasTime) || (!hasDate && hasTime)) {
+      errors.startTime = "Please enter both a start date and start time.";
+    }
     setEditErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -201,6 +249,10 @@ export default function CreatorDashboard() {
   const handleSaveEdit = async () => {
     if (!editingEvent || !validateEdit()) return;
     setIsUpdating(true);
+    const nextStartTime =
+      editStartDate.trim() && editStartTime.trim()
+        ? combineDateAndTime(editStartDate, editStartTime)
+        : null;
     try {
       const updated = await updateEventAction(editingEvent.id, {
         ...editFormData,
@@ -211,6 +263,7 @@ export default function CreatorDashboard() {
         location: editFormData.location.trim(),
         capacity: Number(editFormData.capacity),
         price: Number(editFormData.price),
+        startTime: nextStartTime,
       });
       setEvents((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
       setEditingEvent(null);
@@ -233,7 +286,7 @@ export default function CreatorDashboard() {
   }, [events]);
 
   const filteredEvents = useMemo(() => {
-    return events.filter((e) => {
+    const filtered = events.filter((e) => {
       const matchesSearch =
         e.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         e.location.toLowerCase().includes(searchQuery.toLowerCase());
@@ -241,7 +294,15 @@ export default function CreatorDashboard() {
         selectedStatus === "ALL" || e.status === selectedStatus;
       return matchesSearch && matchesStatus;
     });
-  }, [events, searchQuery, selectedStatus]);
+    return sortEventsList(filtered, sortBy);
+  }, [events, searchQuery, selectedStatus, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredEvents.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedEvents = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredEvents.slice(start, start + pageSize);
+  }, [filteredEvents, safePage, pageSize]);
 
   if (checkingAuth || !currentUser) {
     return (
@@ -386,32 +447,64 @@ export default function CreatorDashboard() {
         </article>
       </section>
 
-      {/* Search & Status Filters */}
-      <div className="flex flex-col sm:flex-row gap-4 justify-between items-center bg-white p-4 rounded-2xl border border-[#EAE5DE] shadow-sm">
-        <div className="relative w-full sm:w-80">
-          <SearchIcon className="w-4 h-4 text-[#747687] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search events by title or location..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 text-sm rounded-full border border-[#EAE5DE] bg-[#FAF8F5] text-[#1D1B18] placeholder:text-[#747687] focus:bg-white focus:outline-none focus:border-[#0038C4]"
-          />
+      {/* Search, Sort & Status Filters */}
+      <div className="flex flex-col lg:flex-row gap-4 justify-between items-stretch lg:items-center bg-white p-4 rounded-2xl border border-[#EAE5DE] shadow-sm">
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+          <div className="relative w-full sm:w-72">
+            <SearchIcon className="w-4 h-4 text-[#747687] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search events by title or location..."
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full pl-10 pr-4 py-2 text-sm rounded-full border border-[#EAE5DE] bg-[#FAF8F5] text-[#1D1B18] placeholder:text-[#747687] focus:bg-white focus:outline-none focus:border-[#0038C4]"
+            />
+          </div>
+
+          <select
+            aria-label="Sort creator events"
+            value={sortBy}
+            onChange={(e) => {
+              setSortBy(e.target.value as EventSortOption);
+              setCurrentPage(1);
+            }}
+            className="px-4 py-2 text-xs font-mono font-semibold rounded-full border border-[#EAE5DE] bg-[#FAF8F5] text-[#1D1B18] focus:bg-white focus:outline-none focus:border-[#0038C4]"
+          >
+            {EVENT_SORT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                Sort: {opt.label}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
-          {["ALL", "PUBLISHED", "DRAFT", "CLOSED", "SOLD_OUT"].map((st) => (
+        <div className="flex flex-wrap items-center gap-1.5 w-full lg:w-auto">
+          {(
+            [
+              { value: "ALL", label: "All Statuses" },
+              { value: "PUBLISHED", label: "Published" },
+              { value: "DRAFT", label: "Drafts" },
+              { value: "CLOSED", label: "Closed" },
+              { value: "SOLD_OUT", label: "Sold Out" },
+            ] as const
+          ).map((st) => (
             <button
-              key={st}
+              key={st.value}
               type="button"
-              onClick={() => setSelectedStatus(st)}
+              onClick={() => {
+                setSelectedStatus(st.value);
+                setCurrentPage(1);
+              }}
               className={`px-3.5 py-1.5 text-xs font-mono font-semibold rounded-full transition-colors whitespace-nowrap ${
-                selectedStatus === st
+                selectedStatus === st.value
                   ? "bg-[#1D1B18] text-white"
                   : "bg-[#F3EDE7] text-[#444655] hover:bg-[#EAE5DE]"
               }`}
             >
-              {st === "ALL" ? "All Statuses" : st}
+              {st.label}
             </button>
           ))}
         </div>
@@ -454,7 +547,7 @@ export default function CreatorDashboard() {
         </div>
       ) : (
         <div className="space-y-6">
-          {filteredEvents.map((evt) => (
+          {paginatedEvents.map((evt) => (
             <article
               key={evt.id}
               className="bg-white rounded-3xl border border-[#EAE5DE] p-6 sm:p-8 shadow-sm space-y-6"
@@ -503,6 +596,10 @@ export default function CreatorDashboard() {
                         <span>{evt.location}</span>
                       </span>
                     )}
+                    <span className="inline-flex items-center gap-1.5">
+                      <ClockIcon className="w-3.5 h-3.5 text-[#0038C4]" />
+                      <span>Starts {formatEventStartTime(evt.startTime)}</span>
+                    </span>
                     <span className="inline-flex items-center gap-1.5">
                       <CalendarIcon className="w-3.5 h-3.5 text-[#747687]" />
                       <span>
@@ -577,13 +674,82 @@ export default function CreatorDashboard() {
                       {statusUpdatingId === evt.id ? "Reopening..." : "Reopen"}
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    disabled={deletingId === evt.id || confirmDeleteId === evt.id}
+                    onClick={() => setConfirmDeleteId(evt.id)}
+                    aria-label={`Delete ${evt.title}`}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full border border-[#FECACA] bg-white text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors disabled:opacity-50"
+                  >
+                    <TrashIcon className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
                 </div>
               </div>
+
+              {confirmDeleteId === evt.id && (
+                <div
+                  role="alert"
+                  className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                >
+                  <div className="flex items-start gap-3">
+                    <AlertCircleIcon className="w-5 h-5 text-[#B91C1C] shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-sm font-bold text-[#1D1B18]">
+                        Permanently delete &ldquo;{evt.title}&rdquo;?
+                      </p>
+                      <p className="text-xs text-[#444655] mt-0.5">
+                        This action removes the event listing, all issued
+                        tickets, attendee RSVPs, and assigned Event Guards.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5 w-full sm:w-auto shrink-0">
+                    <button
+                      type="button"
+                      disabled={deletingId === evt.id}
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="flex-1 sm:flex-none px-4 py-2 rounded-full border border-[#D5CEC4] bg-white hover:bg-[#F9F2ED] text-[#1D1B18] text-xs font-semibold transition-colors"
+                    >
+                      Keep Event
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingId === evt.id}
+                      onClick={() => void handleDeleteEvent(evt)}
+                      className="flex-1 sm:flex-none px-5 py-2 rounded-full bg-[#EF4444] hover:bg-[#B91C1C] text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-50"
+                    >
+                      {deletingId === evt.id
+                        ? "Deleting..."
+                        : "Yes, Delete Event"}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Attendee Manifest */}
               <EventAttendees eventId={evt.id} capacity={evt.capacity} />
             </article>
           ))}
+
+          <PaginationBar
+            currentPage={safePage}
+            totalItems={filteredEvents.length}
+            pageSize={pageSize}
+            pageSizeOptions={[5, 10, 20]}
+            itemLabel="events"
+            onPageChange={(page) => {
+              setCurrentPage(page);
+              if (typeof window !== "undefined") {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }
+            }}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setCurrentPage(1);
+            }}
+          />
         </div>
       )}
 
@@ -637,9 +803,13 @@ export default function CreatorDashboard() {
         <EditEventModal
           event={editingEvent}
           formData={editFormData}
+          startDate={editStartDate}
+          startTime={editStartTime}
           errors={editErrors}
           isUpdating={isUpdating}
           onChange={setEditFormData}
+          onStartDateChange={setEditStartDate}
+          onStartTimeChange={setEditStartTime}
           onClose={() => setEditingEvent(null)}
           onSave={handleSaveEdit}
         />

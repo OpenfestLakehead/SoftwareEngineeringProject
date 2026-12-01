@@ -38,7 +38,22 @@ export async function register(
   });
 
   if (!response.ok) {
-    throw new Error(`Registration failed: ${response.status}`);
+    let errorMessage =
+      response.status === 409
+        ? "An account with this email already exists."
+        : `Registration failed (${response.status})`;
+    try {
+      const data = await response.json();
+      if (typeof data?.message === "string" && data.message.trim().length > 0) {
+        errorMessage =
+          response.status === 409
+            ? "An account with this email already exists."
+            : data.message;
+      }
+    } catch {
+      // Keep status-mapped message
+    }
+    throw new Error(errorMessage);
   }
 
   return response.json();

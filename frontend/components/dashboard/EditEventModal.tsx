@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import type {
   AgeRestriction,
   EventResponse,
@@ -7,14 +8,19 @@ import type {
   UpdateEventPayload,
 } from "@/lib/api/events";
 import { AGE_RESTRICTION_OPTIONS } from "@/lib/helpers/events";
+import EventCoverUploadField from "@/components/events/EventCoverUploadField";
 import { CloseIcon } from "@/components/ui/Icons";
 
 interface EditEventModalProps {
   event: EventResponse;
   formData: UpdateEventPayload;
+  startDate: string;
+  startTime: string;
   errors: Record<string, string>;
   isUpdating: boolean;
   onChange: (next: UpdateEventPayload) => void;
+  onStartDateChange: (next: string) => void;
+  onStartTimeChange: (next: string) => void;
   onClose: () => void;
   onSave: () => void;
 }
@@ -22,14 +28,31 @@ interface EditEventModalProps {
 export default function EditEventModal({
   event,
   formData,
+  startDate,
+  startTime,
   errors,
   isUpdating,
   onChange,
+  onStartDateChange,
+  onStartTimeChange,
   onClose,
   onSave,
 }: EditEventModalProps) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-event-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1D1B18]/50 backdrop-blur-sm overflow-y-auto"
       onClick={onClose}
     >
@@ -42,7 +65,10 @@ export default function EditEventModal({
             <span className="font-mono text-[10px] uppercase tracking-widest text-[#747687]">
               Event #{event.id}
             </span>
-            <h2 className="font-display-serif text-2xl text-[#1D1B18] mt-0.5">
+            <h2
+              id="edit-event-modal-title"
+              className="font-display-serif text-2xl text-[#1D1B18] mt-0.5"
+            >
               Edit Gathering Details
             </h2>
           </div>
@@ -59,10 +85,14 @@ export default function EditEventModal({
 
         <div className="mt-5 space-y-4">
           <div>
-            <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#444655] mb-1.5">
+            <label
+              htmlFor="edit-event-title"
+              className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#444655] mb-1.5"
+            >
               Title *
             </label>
             <input
+              id="edit-event-title"
               type="text"
               value={formData.title}
               onChange={(e) => onChange({ ...formData, title: e.target.value })}
@@ -74,10 +104,14 @@ export default function EditEventModal({
           </div>
 
           <div>
-            <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#444655] mb-1.5">
+            <label
+              htmlFor="edit-event-description"
+              className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#444655] mb-1.5"
+            >
               Description
             </label>
             <textarea
+              id="edit-event-description"
               rows={3}
               value={formData.description || ""}
               onChange={(e) =>
@@ -88,10 +122,14 @@ export default function EditEventModal({
           </div>
 
           <div>
-            <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#444655] mb-1.5">
+            <label
+              htmlFor="edit-event-location"
+              className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#444655] mb-1.5"
+            >
               Location *
             </label>
             <input
+              id="edit-event-location"
               type="text"
               value={formData.location}
               onChange={(e) =>
@@ -103,6 +141,51 @@ export default function EditEventModal({
               <p className="mt-1 text-xs text-[#BA1A1A]">{errors.location}</p>
             )}
           </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="edit-event-start-date"
+                className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#444655] mb-1.5"
+              >
+                Start Date
+              </label>
+              <input
+                id="edit-event-start-date"
+                type="date"
+                value={startDate}
+                onChange={(e) => onStartDateChange(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl border border-[#EAE5DE] bg-[#F9F2ED] text-[#1D1B18] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0038C4]/20 focus:border-[#0038C4]"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="edit-event-start-time"
+                className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#444655] mb-1.5"
+              >
+                Start Time
+              </label>
+              <input
+                id="edit-event-start-time"
+                type="time"
+                value={startTime}
+                onChange={(e) => onStartTimeChange(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl border border-[#EAE5DE] bg-[#F9F2ED] text-[#1D1B18] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0038C4]/20 focus:border-[#0038C4]"
+              />
+            </div>
+          </div>
+          {errors.startTime && (
+            <p className="-mt-2 text-xs text-[#BA1A1A]">{errors.startTime}</p>
+          )}
+
+          <EventCoverUploadField
+            compact
+            imageUrl={formData.imageUrl}
+            onChange={(nextUrl) =>
+              onChange({ ...formData, imageUrl: nextUrl ?? "" })
+            }
+            disabled={isUpdating}
+          />
 
           <div className="grid grid-cols-2 gap-4">
             <div>

@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getCurrentUser } from "@/lib/api";
+import { buildLoginHref } from "@/lib/helpers/navigation";
 import type { EventResponse } from "@/lib/api/events";
+import { formatEventStartTime } from "@/lib/helpers/events";
 import { UnauthorizedTicketAccessError, type TicketResponse } from "@/lib/api/tickets";
 import {
   checkInTicket,
@@ -74,7 +76,10 @@ export default function GateCheckInConsole() {
         if (!active) return;
 
         if (!user) {
-          router.replace("/login");
+          const nextTarget = requestedEventIdParam
+            ? `/dashboard/gate?eventId=${requestedEventIdParam}`
+            : "/dashboard/gate";
+          router.replace(buildLoginHref(nextTarget));
           return;
         }
 
@@ -296,6 +301,11 @@ export default function GateCheckInConsole() {
                     </option>
                   ))}
                 </select>
+                {selectedEvent && (
+                  <p className="font-mono text-[11px] text-[#747687]">
+                    Starts {formatEventStartTime(selectedEvent.startTime)}
+                  </p>
+                )}
               </div>
 
               <div className="lg:col-span-6 bg-[#FAF8F5] rounded-2xl border border-[#EAE5DE] p-4 space-y-2">

@@ -7,10 +7,22 @@ import {
   type EventResponse,
   type PublishedEventsQuery,
 } from "@/lib/api/events";
+import { sortEventsList, type EventSortOption } from "@/lib/helpers/events";
 import EventCard from "@/components/events/EventCard";
 import EventDetailModal from "@/components/events/EventDetailModal";
 import EventFilterBar from "@/components/events/EventFilterBar";
+import ExploreEventsPagination from "@/components/events/ExploreEventsPagination";
 import { PlusIcon } from "@/components/ui/Icons";
+
+const EXPLORE_PAGE_SIZES = [6, 9, 12, 24] as const;
+const DEFAULT_PAGE_SIZE = 9;
+const VALID_SORT_OPTIONS = new Set<EventSortOption>([
+  "newest",
+  "soonest",
+  "price_asc",
+  "price_desc",
+  "capacity_desc",
+]);
 
 interface ExploreEventsSearchParams {
   q?: string;
@@ -19,6 +31,9 @@ interface ExploreEventsSearchParams {
   maxPrice?: string;
   ageRestriction?: string;
   eventId?: string;
+  page?: string;
+  pageSize?: string;
+  sort?: string;
 }
 
 interface ExploreEventsPageProps {
@@ -61,17 +76,55 @@ async function ExploreEventsContent({ searchParams }: ExploreEventsPageProps) {
   const filterQuery = buildPublishedEventsQueryString(query);
   const hasActiveFilters = filterQuery.length > 0;
 
-  let events: EventResponse[] = [];
+  const sortParam = params.sort?.trim() as EventSortOption | undefined;
+  const sort: EventSortOption =
+    sortParam && VALID_SORT_OPTIONS.has(sortParam) ? sortParam : "newest";
+
+  const requestedPageSize = params.pageSize
+    ? Number.parseInt(params.pageSize, 10)
+    : DEFAULT_PAGE_SIZE;
+  const pageSize = (EXPLORE_PAGE_SIZES as readonly number[]).includes(
+    requestedPageSize,
+  )
+    ? requestedPageSize
+    : DEFAULT_PAGE_SIZE;
+
+  const requestedPage = params.page ? Number.parseInt(params.page, 10) : 1;
+
+  let rawEvents: EventResponse[] = [];
   let loadError: string | null = null;
 
   try {
-    events = await getPublishedEvents(query);
+    rawEvents = await getPublishedEvents(query);
   } catch (err: unknown) {
     loadError =
       err instanceof Error
         ? err.message
         : "Unable to load published events right now.";
   }
+
+  const events = sortEventsList(rawEvents, sort);
+  const totalPages = Math.max(1, Math.ceil(events.length / pageSize));
+  const currentPage =
+    Number.isNaN(requestedPage) || requestedPage < 1
+      ? 1
+      : Math.min(requestedPage, totalPages);
+  const paginatedEvents = events.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
+  );
+
+  const linkParams = new URLSearchParams(filterQuery);
+  if (sort !== "newest") {
+    linkParams.set("sort", sort);
+  }
+  if (currentPage > 1) {
+    linkParams.set("page", String(currentPage));
+  }
+  if (pageSize !== DEFAULT_PAGE_SIZE) {
+    linkParams.set("pageSize", String(pageSize));
+  }
+  const preservedQuery = linkParams.toString();
 
   const parsedId = params.eventId
     ? Number.parseInt(params.eventId, 10)
@@ -83,12 +136,14 @@ async function ExploreEventsContent({ searchParams }: ExploreEventsPageProps) {
   return (
     <>
       <EventFilterBar
-        key={filterQuery}
+        key={`${filterQuery}-${sort}-${pageSize}`}
         initialQuery={q}
         initialCity={city}
         initialFreeOnly={freeOnly}
         initialMaxPrice={maxPrice}
         initialAgeRestriction={ageRestriction}
+        initialSort={sort}
+        pageSize={pageSize}
         resultCount={events.length}
       />
 
@@ -121,15 +176,24 @@ async function ExploreEventsContent({ searchParams }: ExploreEventsPageProps) {
           )}
         </div>
       ) : (
-        <section className="mt-8 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-          {events.map((evt) => (
-            <EventCard
-              key={evt.id}
-              event={evt}
-              filterQuery={filterQuery || undefined}
-            />
-          ))}
-        </section>
+        <>
+          <section className="mt-8 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+            {paginatedEvents.map((evt) => (
+              <EventCard
+                key={evt.id}
+                event={evt}
+                filterQuery={preservedQuery || undefined}
+              />
+            ))}
+          </section>
+
+          <ExploreEventsPagination
+            currentPage={currentPage}
+            totalItems={events.length}
+            pageSize={pageSize}
+            pageSizeOptions={EXPLORE_PAGE_SIZES}
+          />
+        </>
       )}
 
       {selectedEvent && (

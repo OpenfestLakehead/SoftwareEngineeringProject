@@ -1,5 +1,6 @@
 package com.example.Openfest.config;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -58,6 +59,8 @@ public class SecurityConfig {
             )
 
             .authorizeHttpRequests(auth -> auth
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+
                 .requestMatchers(
                     HttpMethod.GET,
                     "/api/auth/csrf"
@@ -71,7 +74,8 @@ public class SecurityConfig {
                 .requestMatchers(
                     HttpMethod.GET,
                     "/api/events",
-                    "/api/events/**"
+                    "/api/events/**",
+                    "/api/uploads/events/**"
                 ).permitAll()
 
                 .anyRequest().authenticated()

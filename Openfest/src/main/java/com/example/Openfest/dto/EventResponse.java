@@ -22,6 +22,8 @@ public class EventResponse {
     private BigDecimal price;
     private EventStatus status;
     private LocalDateTime createdAt;
+    private LocalDateTime startTime;
+    private String imageUrl;
 
     public EventResponse() {
     }
@@ -43,6 +45,8 @@ public class EventResponse {
         response.price = event.getPrice();
         response.status = event.getStatus();
         response.createdAt = event.getCreatedAt();
+        response.startTime = event.getStartTime();
+        response.imageUrl = event.getImageUrl();
         return response;
     }
 
@@ -96,5 +100,13 @@ public class EventResponse {
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public LocalDateTime getStartTime() {
+        return startTime;
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
     }
 }

@@ -7,7 +7,9 @@ import type { TicketResponse } from "@/lib/api/tickets";
 import {
   buildGoogleMapsUrl,
   formatAgeRestriction,
+  formatEventDateParts,
   formatEventPrice,
+  formatEventStartTime,
 } from "@/lib/helpers/events";
 import EventCoverArt from "@/components/ui/EventCoverArt";
 import { TicketStatusBadge } from "@/components/ui/StatusBadge";
@@ -18,6 +20,7 @@ import {
   CalendarIcon,
   MapPinIcon,
   QrCodeIcon,
+  TrashIcon,
   UsersIcon,
 } from "@/components/ui/Icons";
 
@@ -26,6 +29,7 @@ interface TicketCardProps {
   event?: EventResponse;
   onViewPass: () => void;
   onCancelTicket: (ticketCode: string) => Promise<void>;
+  onDeleteTicket: (ticketCode: string) => Promise<void>;
 }
 
 export default function TicketCard({
@@ -33,9 +37,15 @@ export default function TicketCard({
   event,
   onViewPass,
   onCancelTicket,
+  onDeleteTicket,
 }: TicketCardProps) {
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const eventStart = ticket.eventStartTime || event?.startTime;
+  const eventDateParts = formatEventDateParts(eventStart);
 
   const issuedDate = new Date(ticket.issuedAt);
   const dayNumber = issuedDate.getDate();
@@ -54,6 +64,7 @@ export default function TicketCard({
 
   const isCancelled = ticket.status === "CANCELLED";
   const canCancel = ticket.status === "ACTIVE";
+  const canDelete = ticket.status !== "CHECKED_IN";
   const venueLocation = ticket.eventLocation || event?.location || "";
 
   const handleConfirmCancel = async () => {
@@ -63,6 +74,16 @@ export default function TicketCard({
     } finally {
       setIsCancelling(false);
       setConfirmingCancel(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    setIsDeleting(true);
+    try {
+      await onDeleteTicket(ticket.ticketCode);
+    } finally {
+      setIsDeleting(false);
+      setConfirmingDelete(false);
     }
   };
 
@@ -94,6 +115,7 @@ export default function TicketCard({
                 eventId={ticket.eventId}
                 title={ticket.eventTitle}
                 city={event?.city}
+                imageUrl={event?.imageUrl}
                 className="w-full h-full"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
@@ -106,16 +128,21 @@ export default function TicketCard({
           <div className="pt-5 mt-5 flex items-baseline justify-between border-t border-[#EAE5DE]">
             <div>
               <span className="font-mono text-[10px] uppercase tracking-widest text-[#747687] block">
-                ISSUED
+                {eventDateParts ? "EVENT DATE" : "ISSUED"}
               </span>
               <div className="flex items-baseline gap-1.5">
                 <span className="font-display-serif text-3xl text-[#1D1B18]">
-                  {dayNumber}
+                  {eventDateParts ? eventDateParts.day : dayNumber}
                 </span>
                 <span className="font-display-serif text-lg text-[#444655]">
-                  {monthYear}
+                  {eventDateParts ? eventDateParts.monthYear : monthYear}
                 </span>
               </div>
+              {eventDateParts && (
+                <span className="font-mono text-[11px] font-semibold text-[#0038C4]">
+                  {eventDateParts.time}
+                </span>
+              )}
             </div>
 
             {event && (
@@ -176,22 +203,28 @@ export default function TicketCard({
           </div>
 
           <div className="space-y-3 pt-4 border-t border-[#EAE5DE]">
-            {venueLocation ? (
-              <a
-                href={buildGoogleMapsUrl(venueLocation)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0038C4] hover:underline group"
-              >
-                <MapPinIcon className="w-4 h-4 shrink-0" />
-                <span>{venueLocation}</span>
-                <ArrowUpRightIcon className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-              </a>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[#747687]">
-                <CalendarIcon className="w-3.5 h-3.5" />
-                <span>Issued on {issuedDate.toLocaleDateString()}</span>
+            <div className="inline-flex items-center gap-1.5 text-xs font-mono text-[#444655]">
+              <CalendarIcon className="w-3.5 h-3.5 text-[#0038C4] shrink-0" />
+              <span>
+                {eventStart
+                  ? `Starts ${formatEventStartTime(eventStart)}`
+                  : `Issued on ${issuedDate.toLocaleDateString()}`}
               </span>
+            </div>
+
+            {venueLocation && (
+              <div>
+                <a
+                  href={buildGoogleMapsUrl(venueLocation)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0038C4] hover:underline group"
+                >
+                  <MapPinIcon className="w-4 h-4 shrink-0" />
+                  <span>{venueLocation}</span>
+                  <ArrowUpRightIcon className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </a>
+              </div>
             )}
 
             {ticket.attendeeEmail && (
@@ -242,11 +275,29 @@ export default function TicketCard({
             {canCancel && (
               <button
                 type="button"
-                disabled={isCancelling || confirmingCancel}
-                onClick={() => setConfirmingCancel(true)}
+                disabled={isCancelling || confirmingCancel || isDeleting}
+                onClick={() => {
+                  setConfirmingDelete(false);
+                  setConfirmingCancel(true);
+                }}
                 className="w-full py-1.5 text-center text-xs font-semibold text-[#747687] hover:text-[#B91C1C] transition-colors disabled:opacity-50"
               >
                 Cancel Ticket
+              </button>
+            )}
+
+            {canDelete && (
+              <button
+                type="button"
+                disabled={isDeleting || confirmingDelete || isCancelling}
+                onClick={() => {
+                  setConfirmingCancel(false);
+                  setConfirmingDelete(true);
+                }}
+                className="w-full py-1.5 text-center text-xs font-semibold text-[#B91C1C] hover:underline inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+              >
+                <TrashIcon className="w-3.5 h-3.5" />
+                <span>Delete Ticket</span>
               </button>
             )}
 
@@ -297,6 +348,48 @@ export default function TicketCard({
                 className="flex-1 sm:flex-none px-5 py-2 rounded-full bg-[#EF4444] hover:bg-[#B91C1C] text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-50"
               >
                 {isCancelling ? "Cancelling..." : "Yes, Cancel Ticket"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* 2-Step Inline Delete Confirmation Bar */}
+      {confirmingDelete && (
+        <div
+          role="alert"
+          className="border-t border-[#FECACA] bg-[#FEF2F2] px-6 sm:px-8 py-4"
+        >
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <AlertCircleIcon className="w-5 h-5 text-[#B91C1C] shrink-0" />
+              <div>
+                <p className="text-sm font-bold text-[#1D1B18]">
+                  Delete ticket {ticket.ticketCode} permanently?
+                </p>
+                <p className="text-xs text-[#444655]">
+                  {ticket.status === "ACTIVE"
+                    ? "Removing an active ticket also cancels your reservation and frees your spot."
+                    : "This ticket will be permanently removed from your dashboard."}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setConfirmingDelete(false)}
+                className="flex-1 sm:flex-none px-4 py-2 rounded-full border border-[#D5CEC4] bg-white hover:bg-[#F9F2ED] text-[#1D1B18] text-xs font-semibold transition-colors"
+              >
+                Keep Pass
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={handleConfirmDelete}
+                className="flex-1 sm:flex-none px-5 py-2 rounded-full bg-[#EF4444] hover:bg-[#B91C1C] text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-50"
+              >
+                {isDeleting ? "Deleting..." : "Yes, Delete Ticket"}
               </button>
             </div>
           </div>

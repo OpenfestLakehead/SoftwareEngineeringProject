@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import CityAutocomplete from "@/components/shared/CityAutocomplete";
+import EventCoverUploadField from "@/components/events/EventCoverUploadField";
 import { getCurrentUser } from "@/lib/api";
 import {
   createEventAction,
@@ -13,9 +14,12 @@ import {
 } from "@/lib/api/events";
 import {
   AGE_RESTRICTION_OPTIONS,
+  combineDateAndTime,
   formatAgeRestriction,
   formatEventPrice,
+  formatEventStartTime,
 } from "@/lib/helpers/events";
+import { buildLoginHref } from "@/lib/helpers/navigation";
 import EventCoverArt from "@/components/ui/EventCoverArt";
 import {
   AlertCircleIcon,
@@ -35,14 +39,18 @@ export default function EventCreateForm() {
     description: "",
     addressfield1: "",
     city: "",
+    startDate: "",
+    startTime: "",
     capacity: "",
     ageRestriction: "ALL_AGES" as AgeRestriction,
     price: "0.00",
   });
 
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [isPaid, setIsPaid] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [createdEvent, setCreatedEvent] = useState<EventResponse | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -53,14 +61,14 @@ export default function EventCreateForm() {
       .then((user) => {
         if (!active) return;
         if (!user) {
-          router.replace("/login");
+          router.replace(buildLoginHref("/events/create"));
           return;
         }
         setAuthChecked(true);
       })
       .catch(() => {
         if (!active) return;
-        router.replace("/login");
+        router.replace(buildLoginHref("/events/create"));
       });
 
     return () => {
@@ -68,18 +76,25 @@ export default function EventCreateForm() {
     };
   }, [router]);
 
-  const resetForm = () => {
+  const clearFormInputs = () => {
     setFormData({
       title: "",
       description: "",
       addressfield1: "",
       city: "",
+      startDate: "",
+      startTime: "",
       capacity: "",
       ageRestriction: "ALL_AGES",
       price: "0.00",
     });
+    setImageUrl(null);
     setIsPaid(false);
     setErrors({});
+  };
+
+  const resetForm = () => {
+    clearFormInputs();
     setCreatedEvent(null);
     setServerError(null);
   };
@@ -91,6 +106,23 @@ export default function EventCreateForm() {
       newErrors.title = "Event title is required.";
     } else if (formData.title.length > 150) {
       newErrors.title = "Title cannot exceed 150 characters.";
+    }
+
+    if (!formData.startDate) {
+      newErrors.startDate = "Event start date is required.";
+    }
+    if (!formData.startTime) {
+      newErrors.startTime = "Event start time is required.";
+    }
+    if (formData.startDate && formData.startTime) {
+      const combined = new Date(
+        combineDateAndTime(formData.startDate, formData.startTime),
+      );
+      if (Number.isNaN(combined.getTime())) {
+        newErrors.startDate = "Please provide a valid date and time.";
+      } else if (combined.getTime() < Date.now() - 5 * 60 * 1000) {
+        newErrors.startDate = "Event start date and time must be in the future.";
+      }
     }
 
     if (!formData.addressfield1.trim()) {
@@ -116,6 +148,9 @@ export default function EventCreateForm() {
   };
 
   const handleSubmit = async (targetStatus: EventStatus) => {
+    if (submittingRef.current) {
+      return;
+    }
     setServerError(null);
     setCreatedEvent(null);
 
@@ -123,6 +158,7 @@ export default function EventCreateForm() {
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
 
     const payload = {
@@ -134,28 +170,42 @@ export default function EventCreateForm() {
       ageRestriction: formData.ageRestriction,
       price: isPaid ? parseFloat(formData.price) : 0,
       status: targetStatus,
+      startTime: combineDateAndTime(formData.startDate, formData.startTime),
+      imageUrl,
     };
 
     try {
       const data = await createEventAction(payload);
+      clearFormInputs();
       setCreatedEvent(data);
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : "An unexpected error occurred";
       setServerError(msg);
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
 
-  const parsedPrice = isPaid ? parseFloat(formData.price) || 0 : 0;
-  const parsedCapacity = parseInt(formData.capacity, 10) || 0;
+  const parsedPrice = isPaid ? Math.max(0, parseFloat(formData.price) || 0) : 0;
+  const parsedCapacity = Math.max(0, parseInt(formData.capacity, 10) || 0);
   const estimatedGross = parsedPrice * parsedCapacity;
 
   const previewLocation =
     [formData.addressfield1.trim(), formData.city.trim()]
       .filter(Boolean)
       .join(", ") || "Your outdoor venue & city";
+
+  const previewDateTime =
+    formData.startDate && formData.startTime
+      ? formatEventStartTime(
+          combineDateAndTime(formData.startDate, formData.startTime),
+        )
+      : "Select event date & start time";
 
   if (!authChecked) {
     return (
@@ -292,6 +342,56 @@ export default function EventCreateForm() {
                 className="w-full px-4 py-3 rounded-2xl bg-[#F9F2ED] border border-[#EAE5DE] text-sm text-[#1D1B18] placeholder:text-[#747687] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0038C4]/20 focus:border-[#0038C4] transition-all"
               />
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="startDate"
+                  className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#444655]"
+                >
+                  Start Date <span className="text-[#BA1A1A]">*</span>
+                </label>
+                <input
+                  id="startDate"
+                  type="date"
+                  value={formData.startDate}
+                  onChange={(e) =>
+                    setFormData({ ...formData, startDate: e.target.value })
+                  }
+                  className="w-full px-4 py-2.5 rounded-xl bg-[#F9F2ED] border border-[#EAE5DE] font-mono text-sm text-[#1D1B18] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0038C4]/20 focus:border-[#0038C4] transition-all"
+                />
+                {errors.startDate && (
+                  <p className="text-xs text-[#BA1A1A]">{errors.startDate}</p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="startTime"
+                  className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[#444655]"
+                >
+                  Start Time <span className="text-[#BA1A1A]">*</span>
+                </label>
+                <input
+                  id="startTime"
+                  type="time"
+                  value={formData.startTime}
+                  onChange={(e) =>
+                    setFormData({ ...formData, startTime: e.target.value })
+                  }
+                  className="w-full px-4 py-2.5 rounded-xl bg-[#F9F2ED] border border-[#EAE5DE] font-mono text-sm text-[#1D1B18] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0038C4]/20 focus:border-[#0038C4] transition-all"
+                />
+                {errors.startTime && (
+                  <p className="text-xs text-[#BA1A1A]">{errors.startTime}</p>
+                )}
+              </div>
+            </div>
+
+            <EventCoverUploadField
+              imageUrl={imageUrl}
+              onChange={setImageUrl}
+              disabled={isSubmitting}
+            />
           </section>
 
           {/* Section 02: Location */}
@@ -527,6 +627,7 @@ export default function EventCreateForm() {
             <EventCoverArt
               title={formData.title || "OpenFest Gathering"}
               city={formData.city}
+              imageUrl={imageUrl}
               className="w-full h-full"
             />
             <div className="absolute top-3 left-3 bg-[#FAF8F5]/90 backdrop-blur-md px-3 py-1 rounded-full border border-[#EAE5DE]">
@@ -551,7 +652,7 @@ export default function EventCreateForm() {
             <div className="space-y-1.5 pt-3 border-t border-[#EAE5DE] text-xs text-[#444655] font-mono">
               <div className="flex items-center gap-2">
                 <CalendarIcon className="w-3.5 h-3.5 text-[#747687] shrink-0" />
-                <span>Date of the Event</span>
+                <span>{previewDateTime}</span>
               </div>
               <div className="flex items-center gap-2">
                 <MapPinIcon className="w-3.5 h-3.5 text-[#747687] shrink-0" />
@@ -572,28 +673,30 @@ export default function EventCreateForm() {
           </div>
         </div>
 
-        {/* Gross Capacity Estimator */}
-        <div className="bg-white rounded-2xl border border-[#EAE5DE] p-5 shadow-sm space-y-2">
-          <span className="font-mono text-[11px] uppercase tracking-wider text-[#747687] block">
-            Estimated Gross Capacity Value
-          </span>
-          <div className="flex items-baseline justify-between">
-            <div>
-              <span className="font-display-serif text-3xl text-[#1D1B18]">
-                ${estimatedGross.toLocaleString(undefined, {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </span>
-              <span className="font-mono text-xs text-[#747687] ml-1.5">
-                CAD
+        {/* Gross Capacity Estimator (Paid Events Only) */}
+        {isPaid && (
+          <div className="bg-white rounded-2xl border border-[#EAE5DE] p-5 shadow-sm space-y-2">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-[#747687] block">
+              Estimated Gross Capacity Value
+            </span>
+            <div className="flex items-baseline justify-between">
+              <div>
+                <span className="font-display-serif text-3xl text-[#1D1B18]">
+                  ${estimatedGross.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </span>
+                <span className="font-mono text-xs text-[#747687] ml-1.5">
+                  CAD
+                </span>
+              </div>
+              <span className="font-mono text-xs font-semibold text-[#005539]">
+                {parsedCapacity} × ${parsedPrice.toFixed(2)}
               </span>
             </div>
-            <span className="font-mono text-xs font-semibold text-[#005539]">
-              {parsedCapacity} × ${parsedPrice.toFixed(2)}
-            </span>
           </div>
-        </div>
+        )}
       </aside>
     </div>
   );

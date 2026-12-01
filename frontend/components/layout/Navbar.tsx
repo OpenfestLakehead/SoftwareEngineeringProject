@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { getCurrentUser, logout } from "@/lib/api";
+import { buildLoginHref, buildRegisterHref } from "@/lib/helpers/navigation";
 import {
   CloseIcon,
   LogOutIcon,
@@ -63,14 +64,32 @@ export default function Navbar() {
     };
   }, [pathname]);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenMenuPath(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
+
   async function handleLogout() {
     if (isLoggingOut) return;
     setIsLoggingOut(true);
     try {
       await logout();
       setUserEmail(null);
+      setOpenMenuPath(null);
       notifyAuthChanged();
-      router.replace("/login");
+      const isProtectedRoute =
+        pathname.startsWith("/dashboard") ||
+        pathname.startsWith("/my-tickets") ||
+        pathname.startsWith("/events/create");
+      if (isProtectedRoute) {
+        router.replace("/login");
+      }
       router.refresh();
     } catch {
       setIsLoggingOut(false);
@@ -78,6 +97,12 @@ export default function Navbar() {
       setIsLoggingOut(false);
     }
   }
+
+  const returnTarget = pathname.startsWith("/events/") && pathname !== "/events/create"
+    ? pathname
+    : null;
+  const signInHref = buildLoginHref(returnTarget);
+  const registerHref = buildRegisterHref(returnTarget);
 
   const isActive = (href: string) =>
     href === "/"
@@ -179,13 +204,13 @@ export default function Navbar() {
           ) : (
             <>
               <Link
-                href="/login"
+                href={signInHref}
                 className="px-5 py-2 rounded-full border border-[#D5CEC4] font-semibold text-sm text-[#1D1B18] hover:bg-[#F2ECE1] transition-all"
               >
                 Sign In
               </Link>
               <Link
-                href="/register"
+                href={registerHref}
                 className="px-5 py-2 rounded-full bg-[#1D1B18] text-[#FAF8F5] font-semibold text-sm hover:bg-[#0038C4] shadow-sm transition-all"
               >
                 Register
@@ -216,6 +241,7 @@ export default function Navbar() {
         <div className="md:hidden border-t border-[#EAE5DE] bg-[#FAF8F5] px-6 py-4 space-y-3 shadow-lg">
           <Link
             href="/events"
+            onClick={() => setOpenMenuPath(null)}
             className="block py-2 text-sm font-semibold text-[#1D1B18] hover:text-[#0038C4]"
           >
             Explore Events
@@ -225,6 +251,7 @@ export default function Navbar() {
             <>
               <Link
                 href="/my-tickets"
+                onClick={() => setOpenMenuPath(null)}
                 className="flex items-center gap-2 py-2 text-sm font-semibold text-[#1D1B18] hover:text-[#0038C4]"
               >
                 <TicketIcon className="w-4 h-4" />
@@ -232,12 +259,14 @@ export default function Navbar() {
               </Link>
               <Link
                 href="/dashboard"
+                onClick={() => setOpenMenuPath(null)}
                 className="block py-2 text-sm font-semibold text-[#1D1B18] hover:text-[#0038C4]"
               >
                 Dashboard
               </Link>
               <Link
                 href="/events/create"
+                onClick={() => setOpenMenuPath(null)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#1D1B18] text-white text-sm font-semibold"
               >
                 <PlusIcon className="w-4 h-4" />
@@ -260,13 +289,15 @@ export default function Navbar() {
           ) : (
             <div className="pt-2 flex items-center gap-3">
               <Link
-                href="/login"
+                href={signInHref}
+                onClick={() => setOpenMenuPath(null)}
                 className="flex-1 text-center px-4 py-2.5 rounded-full border border-[#D5CEC4] font-semibold text-sm text-[#1D1B18]"
               >
                 Sign In
               </Link>
               <Link
-                href="/register"
+                href={registerHref}
+                onClick={() => setOpenMenuPath(null)}
                 className="flex-1 text-center px-4 py-2.5 rounded-full bg-[#1D1B18] text-white font-semibold text-sm"
               >
                 Register

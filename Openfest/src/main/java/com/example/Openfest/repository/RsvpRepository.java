@@ -25,4 +25,6 @@ public interface RsvpRepository extends JpaRepository<Rsvp, Long> {
     List<Rsvp> findByEventId(Long eventId);
 
     void deleteByEventIdAndUserId(Long eventId, Long userId);
+
+    void deleteByEventId(Long eventId);
 }
