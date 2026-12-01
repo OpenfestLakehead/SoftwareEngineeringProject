@@ -7,19 +7,24 @@ import com.example.Openfest.entity.AgeRestriction;
 import com.example.Openfest.entity.Event;
 import com.example.Openfest.entity.EventStatus;
 import com.example.Openfest.entity.User;
+import com.example.Openfest.repository.EventGuardRepository;
 import com.example.Openfest.repository.EventRepository;
+import com.example.Openfest.repository.RsvpRepository;
+import com.example.Openfest.repository.TicketRepository;
 import com.example.Openfest.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -274,5 +279,115 @@ class EventServiceTest {
         List<EventResponse> combined = eventService.getPublishedEvents("outdoor", "London, Ontario, Canada", false, new BigDecimal("15.00"), AgeRestriction.EIGHTEEN_PLUS);
         assertEquals(1, combined.size());
         assertEquals("Night Market", combined.get(0).getTitle());
+    }
+
+    @Test
+    void createEvent_WithStartTimeAndCoverImage_Success() {
+        User creator = new User("creator@openfest.com", "hashedPassword");
+        LocalDateTime futureStart = LocalDateTime.now().plusDays(10);
+        String validImage = "/api/uploads/events/123e4567-e89b-12d3-a456-426614174000.png";
+
+        CreateEventRequest request = new CreateEventRequest(
+                "Lantern Night",
+                "Evening lanterns by the water",
+                "Marina Park",
+                "Thunder Bay",
+                300,
+                AgeRestriction.ALL_AGES,
+                BigDecimal.ZERO,
+                EventStatus.PUBLISHED
+        );
+        request.setStartTime(futureStart);
+        request.setImageUrl(validImage);
+
+        when(userRepository.findByEmail("creator@openfest.com")).thenReturn(Optional.of(creator));
+        when(eventRepository.save(any(Event.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        EventResponse response = eventService.createEvent(request, "creator@openfest.com");
+
+        assertEquals(futureStart, response.getStartTime());
+        assertEquals(validImage, response.getImageUrl());
+    }
+
+    @Test
+    void createEvent_WithInvalidImageUrlOrPastStartTime_ThrowsBadRequest() {
+        User creator = new User("creator@openfest.com", "hashedPassword");
+        when(userRepository.findByEmail("creator@openfest.com")).thenReturn(Optional.of(creator));
+
+        CreateEventRequest badImageRequest = new CreateEventRequest(
+                "Bad Cover", "Desc", "123 St", "Toronto",
+                50, AgeRestriction.ALL_AGES, BigDecimal.ZERO, EventStatus.DRAFT
+        );
+        badImageRequest.setImageUrl("https://evil.example.com/xss.svg");
+
+        ResponseStatusException imageEx = assertThrows(
+                ResponseStatusException.class,
+                () -> eventService.createEvent(badImageRequest, "creator@openfest.com")
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, imageEx.getStatusCode());
+
+        CreateEventRequest pastStartRequest = new CreateEventRequest(
+                "Past Event", "Desc", "123 St", "Toronto",
+                50, AgeRestriction.ALL_AGES, BigDecimal.ZERO, EventStatus.DRAFT
+        );
+        pastStartRequest.setStartTime(LocalDateTime.now().minusDays(1));
+
+        ResponseStatusException pastEx = assertThrows(
+                ResponseStatusException.class,
+                () -> eventService.createEvent(pastStartRequest, "creator@openfest.com")
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, pastEx.getStatusCode());
+    }
+
+    @Test
+    void deleteEvent_CreatorCascadeDeletesDependenciesAndImage_Success() {
+        EventGuardRepository guardRepository = mock(EventGuardRepository.class);
+        TicketRepository ticketRepository = mock(TicketRepository.class);
+        RsvpRepository rsvpRepository = mock(RsvpRepository.class);
+        ImageStorageService imageStorageService = mock(ImageStorageService.class);
+        eventService.setEventGuardRepository(guardRepository);
+        eventService.setTicketRepository(ticketRepository);
+        eventService.setRsvpRepository(rsvpRepository);
+        eventService.setImageStorageService(imageStorageService);
+
+        User creator = new User("creator@openfest.com", "hashedPassword");
+        setId(creator, 1L);
+
+        Event event = new Event(creator, "Summer Stage", "Live music", "Pier 1", 100, AgeRestriction.ALL_AGES, BigDecimal.ZERO, EventStatus.PUBLISHED);
+        setId(event, 44L);
+        String imgUrl = "/api/uploads/events/123e4567-e89b-12d3-a456-426614174000.jpg";
+        event.setImageUrl(imgUrl);
+
+        when(eventRepository.findById(44L)).thenReturn(Optional.of(event));
+        when(userRepository.findByEmail("creator@openfest.com")).thenReturn(Optional.of(creator));
+
+        eventService.deleteEvent(44L, "creator@openfest.com");
+
+        verify(guardRepository).deleteByEventId(44L);
+        verify(ticketRepository).deleteByEventId(44L);
+        verify(rsvpRepository).deleteByEventId(44L);
+        verify(eventRepository).delete(event);
+        verify(imageStorageService).deleteEventImageByUrl(imgUrl);
+    }
+
+    @Test
+    void deleteEvent_NonCreator_ThrowsForbidden() {
+        User creator = new User("creator@openfest.com", "hashedPassword");
+        setId(creator, 1L);
+        User other = new User("other@openfest.com", "hashedPassword");
+        setId(other, 2L);
+
+        Event event = new Event(creator, "Protected", "Desc", "Loc", 50, AgeRestriction.ALL_AGES, BigDecimal.ZERO, EventStatus.DRAFT);
+        setId(event, 55L);
+
+        when(eventRepository.findById(55L)).thenReturn(Optional.of(event));
+        when(userRepository.findByEmail("other@openfest.com")).thenReturn(Optional.of(other));
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> eventService.deleteEvent(55L, "other@openfest.com")
+        );
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verify(eventRepository, never()).delete(any());
     }
 }

@@ -56,6 +56,15 @@ public class TicketController {
         return ResponseEntity.ok(cancelled);
     }
 
+    @DeleteMapping("/{ticketCode}")
+    public ResponseEntity<Void> deleteTicket(
+            @PathVariable String ticketCode,
+            Authentication authentication) {
+        String authenticatedEmail = authentication != null ? authentication.getName() : null;
+        ticketService.deleteMyTicket(ticketCode, authenticatedEmail);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/event/{eventId}")
     public ResponseEntity<List<TicketResponse>> getEventTicketsForGate(
             @PathVariable Long eventId,

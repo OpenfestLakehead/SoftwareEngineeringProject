@@ -4,7 +4,11 @@ import { useState } from "react";
 import Link from "next/link";
 import CityAutocomplete from "@/components/shared/CityAutocomplete";
 import type { AgeRestriction } from "@/lib/api/events";
-import { AGE_RESTRICTION_OPTIONS } from "@/lib/helpers/events";
+import {
+  AGE_RESTRICTION_OPTIONS,
+  EVENT_SORT_OPTIONS,
+  type EventSortOption,
+} from "@/lib/helpers/events";
 import { RefreshIcon, SearchIcon } from "@/components/ui/Icons";
 
 interface EventFilterBarProps {
@@ -13,6 +17,8 @@ interface EventFilterBarProps {
   initialFreeOnly: boolean;
   initialMaxPrice: string;
   initialAgeRestriction: AgeRestriction | "";
+  initialSort: EventSortOption;
+  pageSize: number;
   resultCount: number;
 }
 
@@ -22,6 +28,8 @@ export default function EventFilterBar({
   initialFreeOnly,
   initialMaxPrice,
   initialAgeRestriction,
+  initialSort,
+  pageSize,
   resultCount,
 }: EventFilterBarProps) {
   const [city, setCity] = useState(initialCity);
@@ -31,11 +39,14 @@ export default function EventFilterBar({
   );
 
   return (
-    <form
-      method="GET"
-      action="/events"
-      className="mt-8 bg-white rounded-3xl border border-[#EAE5DE] p-5 sm:p-6 shadow-sm space-y-5"
-    >
+    <search aria-label="Filter published events">
+      <form
+        method="GET"
+        action="/events"
+        className="mt-8 bg-white rounded-3xl border border-[#EAE5DE] p-5 sm:p-6 shadow-sm space-y-5"
+      >
+      <input type="hidden" name="page" value="1" />
+      <input type="hidden" name="pageSize" value={String(pageSize)} />
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
         {/* Keyword Search */}
         <div className="md:col-span-4">
@@ -165,7 +176,23 @@ export default function EventFilterBar({
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex items-center gap-2 font-mono text-xs text-[#444655]">
+            <span className="sr-only">Sort events</span>
+            <select
+              name="sort"
+              defaultValue={initialSort}
+              onChange={(e) => e.currentTarget.form?.requestSubmit()}
+              className="px-4 py-2 rounded-full border border-[#D5CEC4] bg-[#FAF8F5] text-xs font-mono font-semibold text-[#1D1B18] focus:bg-white focus:outline-none focus:border-[#0038C4]"
+            >
+              {EVENT_SORT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  Sort: {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <Link
             href="/events"
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#D5CEC4] text-xs font-semibold text-[#444655] hover:bg-[#F9F2ED] hover:text-[#1D1B18] transition-colors"
@@ -181,6 +208,7 @@ export default function EventFilterBar({
           </button>
         </div>
       </div>
-    </form>
+      </form>
+    </search>
   );
 }

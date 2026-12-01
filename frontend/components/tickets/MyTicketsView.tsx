@@ -4,13 +4,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getCurrentUser } from "@/lib/api";
+import { buildLoginHref } from "@/lib/helpers/navigation";
 import { getEventByIdAction, type EventResponse } from "@/lib/api/events";
 import {
   cancelTicketByCode,
+  deleteTicketByCode,
   getMyTickets,
   UnauthorizedTicketAccessError,
   type TicketResponse,
 } from "@/lib/api/tickets";
+import PaginationBar from "@/components/ui/PaginationBar";
 import TicketCard from "@/components/tickets/TicketCard";
 import EntryPassModal from "@/components/tickets/EntryPassModal";
 import {
@@ -18,6 +21,7 @@ import {
   ArrowRightIcon,
   CheckCircleIcon,
   CompassIcon,
+  SearchIcon,
   TicketIcon,
 } from "@/components/ui/Icons";
 
@@ -35,6 +39,9 @@ export default function MyTicketsView() {
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TicketTab>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
   const [selectedPass, setSelectedPass] = useState<TicketResponse | null>(null);
 
   useEffect(() => {
@@ -46,7 +53,7 @@ export default function MyTicketsView() {
         if (!active) return;
 
         if (!user) {
-          router.replace("/login");
+          router.replace(buildLoginHref("/my-tickets"));
           return;
         }
         setUserEmail(user.email);
@@ -133,6 +140,30 @@ export default function MyTicketsView() {
     [router],
   );
 
+  const handleDeleteTicket = useCallback(
+    async (ticketCode: string) => {
+      setError(null);
+      try {
+        await deleteTicketByCode(ticketCode);
+        setTickets((prev) => prev.filter((t) => t.ticketCode !== ticketCode));
+        setSelectedPass((prev) =>
+          prev && prev.ticketCode === ticketCode ? null : prev,
+        );
+        setSuccessMessage(`Ticket ${ticketCode} has been deleted.`);
+        window.setTimeout(() => setSuccessMessage(null), 4000);
+      } catch (err) {
+        if (err instanceof UnauthorizedTicketAccessError) {
+          router.replace("/login");
+          return;
+        }
+        setError(
+          err instanceof Error ? err.message : "Failed to delete ticket.",
+        );
+      }
+    },
+    [router],
+  );
+
   const counts = useMemo(
     () => ({
       ALL: tickets.length,
@@ -144,9 +175,31 @@ export default function MyTicketsView() {
   );
 
   const filteredTickets = useMemo(() => {
-    if (activeTab === "ALL") return tickets;
-    return tickets.filter((t) => t.status === activeTab);
-  }, [tickets, activeTab]);
+    const byTab =
+      activeTab === "ALL"
+        ? tickets
+        : tickets.filter((t) => t.status === activeTab);
+
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return byTab;
+
+    return byTab.filter((t) => {
+      const eventCity = eventsById[t.eventId]?.city?.toLowerCase() ?? "";
+      return (
+        t.eventTitle.toLowerCase().includes(q) ||
+        t.ticketCode.toLowerCase().includes(q) ||
+        (t.eventLocation ?? "").toLowerCase().includes(q) ||
+        eventCity.includes(q)
+      );
+    });
+  }, [tickets, activeTab, searchQuery, eventsById]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredTickets.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedTickets = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredTickets.slice(start, start + pageSize);
+  }, [filteredTickets, safePage, pageSize]);
 
   if (checkingAuth || !userEmail) {
     return (
@@ -222,8 +275,8 @@ export default function MyTicketsView() {
         </div>
       )}
 
-      {/* Filter Tabs */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      {/* Filter Tabs & Search */}
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-full bg-[#F9F2ED] border border-[#EAE5DE]">
           {(
             [
@@ -238,7 +291,10 @@ export default function MyTicketsView() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setCurrentPage(1);
+                }}
                 className={`px-5 py-2 rounded-full text-xs font-bold transition-all flex items-center gap-2 ${
                   active
                     ? "bg-[#1D1B18] text-white shadow-sm"
@@ -260,9 +316,18 @@ export default function MyTicketsView() {
           })}
         </div>
 
-        <div className="font-mono text-[11px] text-[#747687] uppercase tracking-wider flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-[#10B981]" />
-          <span>Synced with OpenFest Vault</span>
+        <div className="relative w-full lg:w-72">
+          <SearchIcon className="w-4 h-4 text-[#747687] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
+            placeholder="Search event, city, or Ticket ID..."
+            className="w-full pl-10 pr-4 py-2.5 text-sm rounded-full border border-[#EAE5DE] bg-white text-[#1D1B18] placeholder:text-[#747687] focus:outline-none focus:border-[#0038C4]"
+          />
         </div>
       </div>
 
@@ -309,7 +374,11 @@ export default function MyTicketsView() {
             ) : (
               <button
                 type="button"
-                onClick={() => setActiveTab("ALL")}
+                onClick={() => {
+                  setActiveTab("ALL");
+                  setSearchQuery("");
+                  setCurrentPage(1);
+                }}
                 className="px-6 py-3 rounded-full bg-[#1D1B18] hover:bg-[#0038C4] text-white text-xs font-bold transition-colors"
               >
                 Show All Passes
@@ -319,15 +388,34 @@ export default function MyTicketsView() {
         </div>
       ) : (
         <div className="space-y-6">
-          {filteredTickets.map((ticket) => (
+          {paginatedTickets.map((ticket) => (
             <TicketCard
               key={ticket.id}
               ticket={ticket}
               event={eventsById[ticket.eventId]}
               onViewPass={() => setSelectedPass(ticket)}
               onCancelTicket={handleCancelTicket}
+              onDeleteTicket={handleDeleteTicket}
             />
           ))}
+
+          <PaginationBar
+            currentPage={safePage}
+            totalItems={filteredTickets.length}
+            pageSize={pageSize}
+            pageSizeOptions={[5, 10, 20]}
+            itemLabel="tickets"
+            onPageChange={(page) => {
+              setCurrentPage(page);
+              if (typeof window !== "undefined") {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }
+            }}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setCurrentPage(1);
+            }}
+          />
         </div>
       )}
 

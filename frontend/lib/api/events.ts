@@ -21,6 +21,8 @@ export interface CreateEventPayload {
   ageRestriction: AgeRestriction;
   price: number;
   status: EventStatus;
+  startTime: string;
+  imageUrl?: string | null;
 }
 
 export interface UpdateEventPayload {
@@ -31,6 +33,8 @@ export interface UpdateEventPayload {
   ageRestriction: AgeRestriction;
   price: number;
   status?: EventStatus;
+  startTime?: string | null;
+  imageUrl?: string | null;
 }
 
 export interface EventResponse {
@@ -47,6 +51,8 @@ export interface EventResponse {
   price: number;
   status: EventStatus;
   createdAt: string;
+  startTime: string | null;
+  imageUrl: string | null;
 }
 
 export interface PublishedEventsQuery {
@@ -233,4 +239,56 @@ export async function getEventByIdAction(
     response,
     "Failed to fetch event details"
   );
+}
+
+// Upload event cover image (returns relative /api/uploads/events/<uuid>.<ext> URL)
+export async function uploadEventImageAction(
+  file: File,
+): Promise<{ imageUrl: string }> {
+  const backendUrl = getBackendUrl();
+  const csrf = await getCsrfToken();
+
+  const body = new FormData();
+  body.append("file", file);
+
+  const response = await fetch(`${backendUrl}/api/events/upload-image`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      [csrf.headerName]: csrf.token,
+    },
+    body,
+  });
+
+  return handleResponse<{ imageUrl: string }>(
+    response,
+    "Failed to upload event cover image",
+  );
+}
+
+// Delete an event owned by the authenticated creator
+export async function deleteEventAction(id: number): Promise<void> {
+  const backendUrl = getBackendUrl();
+  const csrf = await getCsrfToken();
+
+  const response = await fetch(`${backendUrl}/api/events/${id}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: {
+      [csrf.headerName]: csrf.token,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `Failed to delete event (${response.status})`;
+    try {
+      const data = await response.json();
+      if (typeof data?.message === "string") {
+        errorMessage = data.message;
+      }
+    } catch {
+      // Keep fallback message
+    }
+    throw new Error(errorMessage);
+  }
 }

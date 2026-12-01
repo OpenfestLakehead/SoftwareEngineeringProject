@@ -18,13 +18,23 @@ export default function CityAutocomplete({
   label = "City",
 }: CityAutocompleteProps) {
   const inputId = useId();
+  const hintId = `${inputId}-hint`;
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [inputValue, setInputValue] = useState(value);
   const [isOpen, setIsOpen] = useState(false);
+  const [unmatchedHint, setUnmatchedHint] = useState(false);
 
   const displayValue = isOpen ? inputValue : value;
   const results = displayValue ? searchCities(displayValue, 12) : [];
+
+  const findExactCityMatch = (raw: string): CityRecord | undefined => {
+    const normalized = raw.trim().toLowerCase();
+    if (!normalized) return undefined;
+    return searchCities(normalized, 12).find(
+      (item) => item.name.toLowerCase() === normalized,
+    );
+  };
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -43,12 +53,14 @@ export default function CityAutocomplete({
   const selectResult = (item: CityRecord) => {
     setInputValue(item.name);
     setIsOpen(false);
+    setUnmatchedHint(false);
     onSelect(item);
   };
 
   const handleClear = () => {
     setInputValue("");
     setIsOpen(false);
+    setUnmatchedHint(false);
     onSelect(null);
   };
 
@@ -69,18 +81,39 @@ export default function CityAutocomplete({
           id={inputId}
           type="text"
           value={displayValue}
+          aria-describedby={unmatchedHint ? hintId : undefined}
           onChange={(e) => {
             const next = e.target.value;
             setInputValue(next);
             setIsOpen(true);
+            setUnmatchedHint(false);
             if (value) {
               onSelect(null);
             }
           }}
           onFocus={() => {
             setInputValue(value);
+            setUnmatchedHint(false);
             if ((value || inputValue).trim().length > 0) {
               setIsOpen(true);
+            }
+          }}
+          onBlur={() => {
+            const exact = findExactCityMatch(inputValue);
+            if (exact) {
+              selectResult(exact);
+            } else if (inputValue.trim().length > 0 && !value) {
+              setUnmatchedHint(true);
+            }
+            setIsOpen(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && isOpen) {
+              const exact = findExactCityMatch(inputValue) ?? results[0];
+              if (exact) {
+                e.preventDefault();
+                selectResult(exact);
+              }
             }
           }}
           placeholder={placeholder}
@@ -99,6 +132,12 @@ export default function CityAutocomplete({
           </button>
         )}
       </div>
+
+      {unmatchedHint && (
+        <p id={hintId} className="mt-1 text-[11px] text-[#B45309]">
+          Please select a matching city from the dropdown list.
+        </p>
+      )}
 
       {showDropdown && (
         <ul className="absolute z-30 mt-1.5 max-h-60 w-full overflow-auto rounded-2xl border border-[#EAE5DE] bg-white shadow-xl py-1.5 text-sm">

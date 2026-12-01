@@ -8,6 +8,7 @@ import {
   buildGoogleMapsUrl,
   formatAgeRestriction,
   formatEventPrice,
+  formatEventStartTime,
 } from "@/lib/helpers/events";
 import {
   ArrowRightIcon,
@@ -127,10 +128,10 @@ export default function EventDetailModal({ event }: EventDetailModalProps) {
 
             <div>
               <dt className="font-mono text-[11px] uppercase tracking-wider text-[#747687]">
-                Published
+                Starts
               </dt>
-              <dd className="mt-1 text-[#1D1B18]">
-                {new Date(event.createdAt).toLocaleDateString()}
+              <dd className="mt-1 text-[#1D1B18] font-medium">
+                {formatEventStartTime(event.startTime)}
               </dd>
             </div>
 

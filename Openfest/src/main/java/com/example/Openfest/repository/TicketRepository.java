@@ -38,4 +38,6 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     long countByEventIdAndStatusNot(Long eventId, TicketStatus excludedStatus);
 
     boolean existsByTicketCode(String ticketCode);
+
+    void deleteByEventId(Long eventId);
 }

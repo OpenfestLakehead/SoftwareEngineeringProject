@@ -20,6 +20,7 @@ export interface TicketResponse {
   eventLocation: string;
   eventStatus: EventStatus;
   eventCreatedAt: string;
+  eventStartTime: string | null;
 }
 
 export class UnauthorizedTicketAccessError extends Error {
@@ -147,4 +148,34 @@ export async function cancelTicketByCode(ticketCode: string): Promise<TicketResp
   }
 
   return response.json();
+}
+
+export async function deleteTicketByCode(ticketCode: string): Promise<void> {
+  const csrf = await getCsrfToken();
+  const encodedCode = encodeURIComponent(ticketCode.trim());
+
+  const response = await fetch(`${API_URL}/api/tickets/${encodedCode}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: {
+      [csrf.headerName]: csrf.token,
+    },
+  });
+
+  if (response.status === 401) {
+    throw new UnauthorizedTicketAccessError();
+  }
+
+  if (!response.ok) {
+    let errorMessage = `Failed to delete ticket (${response.status})`;
+    try {
+      const data = await response.json();
+      if (data?.message) {
+        errorMessage = data.message;
+      }
+    } catch {
+      // Fallback to status message
+    }
+    throw new Error(errorMessage);
+  }
 }

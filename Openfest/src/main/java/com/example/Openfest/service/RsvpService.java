@@ -83,6 +83,12 @@ public class RsvpService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Event not found"));
 
+        if (event.getCreator() != null && event.getCreator().getId().equals(attendee.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Event organizers cannot RSVP to their own event");
+        }
+
         if (event.getStatus() != EventStatus.PUBLISHED) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,

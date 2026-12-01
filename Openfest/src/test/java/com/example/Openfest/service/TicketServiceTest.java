@@ -456,4 +456,77 @@ class TicketServiceTest {
         );
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
     }
+
+    @Test
+    void deleteMyTicket_ActiveTicket_DeletesTicketAndRsvp() {
+        RsvpRepository rsvpRepository = mock(RsvpRepository.class);
+        ticketService.setRsvpRepository(rsvpRepository);
+
+        User creator = createTestUser(1L, "creator@openfest.com");
+        User attendee = createTestUser(2L, "attendee@openfest.com");
+        Event event = createTestEvent(10L, creator, "Twilight Jazz", EventStatus.PUBLISHED);
+        Ticket ticket = new Ticket("OF-DELT-2345", event, attendee);
+
+        when(userRepository.findByEmail("attendee@openfest.com")).thenReturn(Optional.of(attendee));
+        when(ticketRepository.findByTicketCode("OF-DELT-2345")).thenReturn(Optional.of(ticket));
+
+        ticketService.deleteMyTicket("of-delt-2345", "attendee@openfest.com");
+
+        verify(rsvpRepository).deleteByEventIdAndUserId(10L, 2L);
+        verify(ticketRepository).delete(ticket);
+    }
+
+    @Test
+    void deleteMyTicket_CancelledTicket_DeletesTicket() {
+        User creator = createTestUser(1L, "creator@openfest.com");
+        User attendee = createTestUser(2L, "attendee@openfest.com");
+        Event event = createTestEvent(10L, creator, "Twilight Jazz", EventStatus.PUBLISHED);
+        Ticket ticket = new Ticket("OF-CNDL-2345", event, attendee);
+        ticket.markCancelled();
+
+        when(userRepository.findByEmail("attendee@openfest.com")).thenReturn(Optional.of(attendee));
+        when(ticketRepository.findByTicketCode("OF-CNDL-2345")).thenReturn(Optional.of(ticket));
+
+        ticketService.deleteMyTicket("OF-CNDL-2345", "attendee@openfest.com");
+
+        verify(ticketRepository).delete(ticket);
+    }
+
+    @Test
+    void deleteMyTicket_CheckedInTicket_ThrowsBadRequest() {
+        User creator = createTestUser(1L, "creator@openfest.com");
+        User attendee = createTestUser(2L, "attendee@openfest.com");
+        Event event = createTestEvent(10L, creator, "Twilight Jazz", EventStatus.PUBLISHED);
+        Ticket ticket = new Ticket("OF-USED-9999", event, attendee);
+        ticket.markCheckedIn();
+
+        when(userRepository.findByEmail("attendee@openfest.com")).thenReturn(Optional.of(attendee));
+        when(ticketRepository.findByTicketCode("OF-USED-9999")).thenReturn(Optional.of(ticket));
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> ticketService.deleteMyTicket("OF-USED-9999", "attendee@openfest.com")
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verify(ticketRepository, never()).delete(any());
+    }
+
+    @Test
+    void deleteMyTicket_DifferentUser_ThrowsForbidden() {
+        User creator = createTestUser(1L, "creator@openfest.com");
+        User owner = createTestUser(2L, "owner@openfest.com");
+        User outsider = createTestUser(3L, "outsider@openfest.com");
+        Event event = createTestEvent(10L, creator, "Twilight Jazz", EventStatus.PUBLISHED);
+        Ticket ticket = new Ticket("OF-MINE-2345", event, owner);
+
+        when(userRepository.findByEmail("outsider@openfest.com")).thenReturn(Optional.of(outsider));
+        when(ticketRepository.findByTicketCode("OF-MINE-2345")).thenReturn(Optional.of(ticket));
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> ticketService.deleteMyTicket("OF-MINE-2345", "outsider@openfest.com")
+        );
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verify(ticketRepository, never()).delete(any());
+    }
 }

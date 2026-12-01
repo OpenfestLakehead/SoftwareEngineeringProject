@@ -6,6 +6,7 @@ import type { EventResponse } from "@/lib/api/events";
 import {
   buildGoogleMapsUrl,
   formatAgeRestriction,
+  formatEventStartTime,
 } from "@/lib/helpers/events";
 import EventCoverArt from "@/components/ui/EventCoverArt";
 import { EventStatusBadge } from "@/components/ui/StatusBadge";
@@ -81,6 +82,7 @@ export default function EventDetailView({ event }: EventDetailViewProps) {
                 eventId={event.id}
                 title={event.title}
                 city={event.city}
+                imageUrl={event.imageUrl}
                 className="w-full h-full"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent" />
@@ -110,15 +112,10 @@ export default function EventDetailView({ event }: EventDetailViewProps) {
                   <CalendarIcon className="w-5 h-5 text-[#0038C4] shrink-0 mt-0.5" />
                   <div className="flex flex-col">
                     <span className="font-mono text-[11px] uppercase tracking-wider text-[#747687]">
-                      Published
+                      Starts
                     </span>
                     <span className="text-sm font-semibold text-[#1D1B18]">
-                      {new Date(event.createdAt).toLocaleDateString(undefined, {
-                        weekday: "short",
-                        year: "numeric",
-                        month: "long",
-                        day: "numeric",
-                      })}
+                      {formatEventStartTime(event.startTime)}
                     </span>
                   </div>
                 </div>
@@ -263,7 +260,10 @@ export default function EventDetailView({ event }: EventDetailViewProps) {
 
               {/* Action */}
               {canRsvp ? (
-                <RsvpButton eventId={event.id} />
+                <RsvpButton
+                  eventId={event.id}
+                  creatorEmail={event.creatorEmail}
+                />
               ) : (
                 <div className="rounded-2xl border border-[#EAE5DE] bg-[#F9F2ED] p-4 text-xs text-[#444655] leading-relaxed">
                   {event.status !== "PUBLISHED"

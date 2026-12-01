@@ -80,9 +80,11 @@ class EventGuardServiceTest {
     @Test
     void addGuard_CreatorAssignsGuard_NormalizesEmailAndSaves() {
         User creator = createUser(1L, "creator@openfest.com");
+        User guardUser = createUser(2L, "guard@openfest.com");
         Event event = createEvent(10L, creator, "Twilight Jazz");
 
         when(userRepository.findByEmail("creator@openfest.com")).thenReturn(Optional.of(creator));
+        when(userRepository.findByEmail("guard@openfest.com")).thenReturn(Optional.of(guardUser));
         when(eventRepository.findById(10L)).thenReturn(Optional.of(event));
         when(eventGuardRepository.existsByEventIdAndGuardEmailIgnoreCase(10L, "guard@openfest.com")).thenReturn(false);
         when(eventGuardRepository.save(any(EventGuard.class))).thenAnswer(inv -> {
@@ -118,9 +120,11 @@ class EventGuardServiceTest {
     @Test
     void addGuard_Duplicate_ThrowsConflict() {
         User creator = createUser(1L, "creator@openfest.com");
+        User guardUser = createUser(2L, "guard@openfest.com");
         Event event = createEvent(10L, creator, "Twilight Jazz");
 
         when(userRepository.findByEmail("creator@openfest.com")).thenReturn(Optional.of(creator));
+        when(userRepository.findByEmail("guard@openfest.com")).thenReturn(Optional.of(guardUser));
         when(eventRepository.findById(10L)).thenReturn(Optional.of(event));
         when(eventGuardRepository.existsByEventIdAndGuardEmailIgnoreCase(10L, "guard@openfest.com")).thenReturn(true);
 
@@ -165,5 +169,23 @@ class EventGuardServiceTest {
         assertEquals(2, events.size());
         assertEquals(10L, events.get(0).getId());
         assertEquals(20L, events.get(1).getId());
+    }
+
+    @Test
+    void addGuard_UnregisteredEmail_ThrowsBadRequest() {
+        User creator = createUser(1L, "creator@openfest.com");
+        Event event = createEvent(10L, creator, "Twilight Jazz");
+
+        when(userRepository.findByEmail("creator@openfest.com")).thenReturn(Optional.of(creator));
+        when(userRepository.findByEmail("missing@openfest.com")).thenReturn(Optional.empty());
+        when(eventRepository.findById(10L)).thenReturn(Optional.of(event));
+
+        ResponseStatusException ex = assertThrows(
+                ResponseStatusException.class,
+                () -> eventGuardService.addGuard(10L, "missing@openfest.com", "creator@openfest.com")
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verify(eventGuardRepository, never()).save(any());
     }
 }

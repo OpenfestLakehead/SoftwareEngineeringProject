@@ -49,14 +49,20 @@ public class EventGuardService {
             );
         }
 
-        if (eventGuardRepository.existsByEventIdAndGuardEmailIgnoreCase(eventId, normalizedEmail)) {
+        User guardUser = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "No OpenFest account found for that email. Ask the guard to register first."
+                ));
+
+        if (eventGuardRepository.existsByEventIdAndGuardEmailIgnoreCase(eventId, guardUser.getEmail())) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "This email is already assigned as an Event Guard for this event"
             );
         }
 
-        EventGuard saved = eventGuardRepository.save(new EventGuard(event, normalizedEmail));
+        EventGuard saved = eventGuardRepository.save(new EventGuard(event, guardUser.getEmail()));
         return EventGuardResponse.fromEntity(saved);
     }
 
