@@ -11,6 +11,7 @@ import {
 import EventCoverArt from "@/components/ui/EventCoverArt";
 import { EventStatusBadge } from "@/components/ui/StatusBadge";
 import RsvpButton from "@/components/events/RsvpButton";
+import PurchaseTicketButton from "@/components/events/PurchaseTicketButton";
 import {
   ArrowLeftIcon,
   ArrowUpRightIcon,
@@ -259,18 +260,18 @@ export default function EventDetailView({ event }: EventDetailViewProps) {
               </div>
 
               {/* Action */}
-              {canRsvp ? (
-                <RsvpButton
-                  eventId={event.id}
-                  creatorEmail={event.creatorEmail}
-                />
-              ) : (
-                <div className="rounded-2xl border border-[#EAE5DE] bg-[#F9F2ED] p-4 text-xs text-[#444655] leading-relaxed">
-                  {event.status !== "PUBLISHED"
-                    ? `Registrations are currently unavailable because this event status is ${event.status}.`
-                    : "Implement Paid ticket checkout Here :)"}
-                </div>
-              )}
+{canRsvp ? (
+  <RsvpButton
+    eventId={event.id}
+    creatorEmail={event.creatorEmail}
+  />
+) : event.status === "PUBLISHED" && Number(event.price) > 0 ? (
+  <PurchaseTicketButton eventId={event.id} />
+) : (
+  <div className="rounded-2xl border border-[#EAE5DE] bg-[#F9F2ED] p-4 text-xs text-[#444655] leading-relaxed">
+    Registrations are currently unavailable.
+  </div>
+)}
 
               {/* Auxiliary Actions */}
               <div className="flex items-center gap-3 pt-1">
