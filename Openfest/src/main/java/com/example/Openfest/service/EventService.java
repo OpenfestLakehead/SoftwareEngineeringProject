@@ -35,6 +35,7 @@ public class EventService {
     private RsvpRepository rsvpRepository;
     private EventGuardRepository eventGuardRepository;
     private ImageStorageService imageStorageService;
+    private CreatorPayoutService creatorPayoutService;
 
     public EventService(EventRepository eventRepository,
                         UserRepository userRepository,
@@ -63,10 +64,24 @@ public class EventService {
     public void setImageStorageService(ImageStorageService imageStorageService) {
         this.imageStorageService = imageStorageService;
     }
+    @Autowired
+    public void setCreatorPayoutService(CreatorPayoutService creatorPayoutService) {
+        this.creatorPayoutService = creatorPayoutService;
+    }
 
     @Transactional
-    public EventResponse createEvent(CreateEventRequest request, String authenticatedEmail) {
-        User creator = resolveCreator(authenticatedEmail);
+public EventResponse createEvent(CreateEventRequest request, String authenticatedEmail) {
+    User creator = resolveCreator(authenticatedEmail);
+
+    if (request.getPrice() != null
+            && request.getPrice().signum() > 0
+            && !creatorPayoutService.hasPayoutInformation(creator.getId())) {
+
+        throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Please provide your Interac payout information before creating a paid event"
+        );
+    }
 
         if (request.getStartTime() != null
                 && request.getStartTime().isBefore(LocalDateTime.now().minusMinutes(5))) {
@@ -193,7 +208,15 @@ public class EventService {
         if (event.getCreator() != null && !event.getCreator().getId().equals(creator.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have permission to modify this event");
         }
+        if (request.getPrice() != null
+        && request.getPrice().signum() > 0
+        && !creatorPayoutService.hasPayoutInformation(creator.getId())) {
 
+    throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Please provide your Interac payout information before updating a paid event"
+    );
+}
         event.setTitle(request.getTitle().trim());
         event.setDescription(request.getDescription() != null ? request.getDescription().trim() : null);
         event.setLocation(request.getLocation().trim());
@@ -268,7 +291,18 @@ public class EventService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have permission to modify this event");
         }
 
-        event.setStatus(newStatus);
+        if (newStatus == EventStatus.PUBLISHED
+        && event.getPrice() != null
+        && event.getPrice().signum() > 0
+        && !creatorPayoutService.hasPayoutInformation(creator.getId())) {
+
+    throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Please provide your Interac payout information before publishing a paid event"
+    );
+}
+
+event.setStatus(newStatus);
         Event updated = eventRepository.save(event);
         return EventResponse.fromEntity(updated);
     }

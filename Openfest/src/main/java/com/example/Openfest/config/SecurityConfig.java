@@ -42,7 +42,6 @@ public class SecurityConfig {
         return source;
     }
 
-
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http) throws Exception {
@@ -56,6 +55,7 @@ public class SecurityConfig {
                 .csrfTokenRepository(
                     new HttpSessionCsrfTokenRepository()
                 )
+                .ignoringRequestMatchers("/api/webhooks/stripe")
             )
 
             .authorizeHttpRequests(auth -> auth
@@ -76,6 +76,11 @@ public class SecurityConfig {
                     "/api/events",
                     "/api/events/**",
                     "/api/uploads/events/**"
+                ).permitAll()
+
+                .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/webhooks/stripe"
                 ).permitAll()
 
                 .anyRequest().authenticated()
@@ -128,5 +133,4 @@ public class SecurityConfig {
 
         return http.build();
     }
-
 }

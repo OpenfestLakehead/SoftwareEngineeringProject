@@ -41,12 +41,16 @@ class EventServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private CreatorPayoutService creatorPayoutService;
+
     private EventService eventService;
 
     @BeforeEach
     void setUp() {
         PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
         eventService = new EventService(eventRepository, userRepository, passwordEncoder);
+        eventService.setCreatorPayoutService(creatorPayoutService);
     }
 
     private void setId(Object target, Long id) {
@@ -62,6 +66,10 @@ class EventServiceTest {
     @Test
     void createDraftEvent_WithAuthenticatedUser_Success() {
         User creator = new User("creator@openfest.com", "hashedPassword");
+        setId(creator, 1L);
+
+        when(creatorPayoutService.hasPayoutInformation(1L)).thenReturn(true);
+
         CreateEventRequest request = new CreateEventRequest(
                 "Outdoor Music Fest",
                 "Great summer outdoors music",
@@ -137,6 +145,8 @@ class EventServiceTest {
     void updateEvent_Success() {
         User creator = new User("creator@openfest.com", "hashedPassword");
         setId(creator, 1L);
+
+        when(creatorPayoutService.hasPayoutInformation(1L)).thenReturn(true);
 
         Event event = new Event(creator, "Old Title", "Old Desc", "Old Loc", 50, AgeRestriction.ALL_AGES, BigDecimal.ZERO, EventStatus.DRAFT);
         setId(event, 10L);
@@ -345,6 +355,7 @@ class EventServiceTest {
         TicketRepository ticketRepository = mock(TicketRepository.class);
         RsvpRepository rsvpRepository = mock(RsvpRepository.class);
         ImageStorageService imageStorageService = mock(ImageStorageService.class);
+
         eventService.setEventGuardRepository(guardRepository);
         eventService.setTicketRepository(ticketRepository);
         eventService.setRsvpRepository(rsvpRepository);
@@ -355,6 +366,7 @@ class EventServiceTest {
 
         Event event = new Event(creator, "Summer Stage", "Live music", "Pier 1", 100, AgeRestriction.ALL_AGES, BigDecimal.ZERO, EventStatus.PUBLISHED);
         setId(event, 44L);
+
         String imgUrl = "/api/uploads/events/123e4567-e89b-12d3-a456-426614174000.jpg";
         event.setImageUrl(imgUrl);
 
@@ -374,6 +386,7 @@ class EventServiceTest {
     void deleteEvent_NonCreator_ThrowsForbidden() {
         User creator = new User("creator@openfest.com", "hashedPassword");
         setId(creator, 1L);
+
         User other = new User("other@openfest.com", "hashedPassword");
         setId(other, 2L);
 
@@ -387,6 +400,7 @@ class EventServiceTest {
                 ResponseStatusException.class,
                 () -> eventService.deleteEvent(55L, "other@openfest.com")
         );
+
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
         verify(eventRepository, never()).delete(any());
     }
