@@ -286,7 +286,7 @@ export default function TicketCard({
               </button>
             )}
 
-            {canDelete && (
+            {/* {canDelete && (
               <button
                 type="button"
                 disabled={isDeleting || confirmingDelete || isCancelling}
@@ -299,7 +299,7 @@ export default function TicketCard({
                 <TrashIcon className="w-3.5 h-3.5" />
                 <span>Delete Ticket</span>
               </button>
-            )}
+            )} */}
 
             <Link
               href={`/events/${ticket.eventId}`}

@@ -31,6 +31,7 @@ import PaginationBar from "@/components/ui/PaginationBar";
 import EventAttendees from "@/components/dashboard/EventAttendees";
 import EditEventModal from "@/components/dashboard/EditEventModal";
 import EventGuardsModal from "@/components/gate/EventGuardsModal";
+import CreatorPayoutForm from "@/components/dashboard/CreatorPayoutForm";
 import {
   AlertCircleIcon,
   ArrowUpRightIcon,
@@ -361,6 +362,7 @@ export default function CreatorDashboard() {
           </Link>
         </div>
       </header>
+      <CreatorPayoutForm />
 
       {/* Alerts */}
       {actionSuccessMessage && (
